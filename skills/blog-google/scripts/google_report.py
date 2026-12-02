@@ -34,10 +34,19 @@ except ImportError:
     sys.exit(1)
 
 try:
-    from weasyprint import HTML, default_url_fetcher
+    from weasyprint import HTML
 except ImportError:
     print("Error: weasyprint required. Install with: pip install weasyprint", file=sys.stderr)
     sys.exit(1)
+
+# WeasyPrint 70 takes a URLFetcher object as url_fetcher (a plain function fails the
+# moment it refuses a URL); up to 69 it takes a function over default_url_fetcher.
+try:
+    from weasyprint import URLFetcher as _URLFetcher
+    default_url_fetcher = None
+except ImportError:
+    from weasyprint import default_url_fetcher
+    _URLFetcher = None
 
 # ─── Brand Colors ────────────────────────────────────────────────────────────
 
@@ -631,13 +640,25 @@ def _charts_only_fetcher(charts_dir):
     """
     root = Path(charts_dir).resolve()
 
-    def fetch(url, *args, **kwargs):
+    def check(url):
         u = urlparse(url)
         if u.scheme == "file":
             target = Path(unquote(u.path)).resolve()
             if target == root or root in target.parents:
-                return default_url_fetcher(url, *args, **kwargs)
+                return
         raise ValueError(f"report renderer refused to load {url[:120]}")
+
+    if _URLFetcher is not None:                      # WeasyPrint 70 and later
+        class _ChartsOnlyFetcher(_URLFetcher):
+            def fetch(self, url, headers=None):
+                check(url)
+                return super().fetch(url, headers)
+
+        return _ChartsOnlyFetcher(allowed_protocols=("file",))
+
+    def fetch(url, *args, **kwargs):                 # WeasyPrint 69 and earlier
+        check(url)
+        return default_url_fetcher(url, *args, **kwargs)
 
     return fetch
 

@@ -21,4 +21,8 @@ requests>=2.32.4,<3.0.0
 
 # Report generation (optional - graceful fallback if unavailable)
 matplotlib>=3.8.0,<4.0.0
-weasyprint>=61.0,<70.0
+# 70.0 is the first release with fixes for GHSA-jf6q-chmf-3h3v (SSRF) and
+# GHSA-r543-q48m-4c9j (EPS images reach Ghostscript); 68.0 fixed GHSA-983w-rhvv-gwmv.
+# GHSA-jhhc-3hcp-qhm5 (CSS injection) has no fixed release: google_report.py escapes
+# every Google-sourced string and loads only its own chart files (2026-12-01).
+weasyprint>=70.0,<71.0
