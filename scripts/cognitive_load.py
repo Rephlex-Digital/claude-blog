@@ -9,9 +9,9 @@ Adapted from cognitive-load theory (Sweller 1988) and the impeccable plugin's
 UI cognitive-load model (Paul Bakaus, Apache 2.0, github.com/pbakaus/impeccable).
 
 Usage:
-    python cognitive_load.py <file>                    # Default JSON output
-    python cognitive_load.py <file> --format markdown  # Markdown heatmap
-    python cognitive_load.py <file> --jargon <path>    # Custom jargon list
+    python3 cognitive_load.py <file>                    # Default JSON output
+    python3 cognitive_load.py <file> --format markdown  # Markdown heatmap
+    python3 cognitive_load.py <file> --jargon <path>    # Custom jargon list
 
 Signals measured per H2 section:
     - new_entity_density:    Capitalized multi-word phrases not seen in prior sections, per 100 words
@@ -21,12 +21,20 @@ Signals measured per H2 section:
     - avg_clause_depth:      Subordinate-clause markers per sentence (avg)
     - load_score:            Composite 0-100; higher = more loaded
 
-Thresholds (per cognitive-load.md):
-    new_entity_density:   1-3 healthy, 4-6 borderline, 7+ overloaded
-    numeric_claim_density: 1-3 healthy, 4-5 borderline, 6+ overloaded
-    jargon_introduction:  0-1 healthy, 2-3 borderline, 4+ overloaded
-    forward_reference:    0 healthy, 1 borderline, 2+ overloaded
-    avg_clause_depth:     <1.5 healthy, 1.5-2.5 borderline, >2.5 overloaded
+Thresholds (these match classify() in score_section; upper bounds inclusive):
+    new_entity_density:    <= 3 healthy, > 3 to 6 borderline, > 6 overloaded
+    numeric_claim_density: <= 3 healthy, > 3 to 5 borderline, > 5 overloaded
+    jargon_introduction:   <= 1 healthy, 2-3 borderline, 4+ overloaded
+    forward_reference:     0 healthy, 1 borderline, 2+ overloaded
+    avg_clause_depth:      <= 1.5 healthy, > 1.5 to 2.5 borderline, > 2.5 overloaded
+Each signal scores 0 (healthy), 10 (borderline) or 25 (overloaded). A section is
+overloaded at a load_score of 50+ or with two overloaded signals, borderline at
+25+. The document verdict is Overloaded at 50+, Moderate at 25+, else Healthy
+(word-weighted mean of section scores).
+
+Exit codes: 0 report printed, 2 input could not be read (missing, symlink,
+oversize, not UTF-8, permission denied); the error is printed to stderr and,
+with --format json, as {"error": ...} on stdout.
 """
 
 from __future__ import annotations
@@ -217,7 +225,8 @@ def count_jargon_introductions(text: str, jargon: set[str], seen: set[str]) -> i
     lower = text.lower()
     introductions = 0
     for term in jargon:
-        if term in lower and term not in seen:
+        pattern = r"(?<![a-z0-9])" + re.escape(term.lower()) + r"(?![a-z0-9])"
+        if re.search(pattern, lower) and term not in seen:
             introductions += 1
             seen.add(term)
     return introductions
@@ -432,13 +441,16 @@ def _read_safely(path: Path, max_bytes: int, label: str) -> str:
             )
         with os.fdopen(fd, "r", encoding="utf-8") as f:
             fd = -1
-            return f.read(max_bytes + 1)
+            data = f.read(max_bytes + 1)
     finally:
         if fd != -1:
             try:
                 os.close(fd)
             except OSError:
                 pass
+    if len(data.encode("utf-8")) > max_bytes:
+        raise ValueError(f"{label} exceeds size cap after read ({max_bytes}): {path}")
+    return data
 
 
 def _validate_input_path(path: Path, max_bytes: int, label: str) -> Path:
@@ -478,11 +490,16 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    def fail(message: str) -> int:
+        print(f"Error: {message}", file=sys.stderr)
+        if args.format == "json":
+            print(json.dumps({"error": message}, indent=2))
+        return 2
+
     try:
         path = _validate_input_path(Path(args.file), MAX_INPUT_BYTES, "Input file")
-    except ValueError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        return 2
+    except (ValueError, OSError) as e:
+        return fail(str(e))
 
     jargon = set(DEFAULT_JARGON)
     if args.jargon:
@@ -495,10 +512,15 @@ def main() -> int:
                 for line in jargon_text.splitlines()
                 if line.strip()
             )
-        except ValueError as e:
+        except (ValueError, OSError) as e:
             print(f"Warning: {e}; proceeding with default jargon.", file=sys.stderr)
 
-    report = analyze(path, jargon)
+    try:
+        report = analyze(path, jargon)
+    except UnicodeDecodeError as e:
+        return fail(f"Input file is not valid UTF-8 text: {path} ({e.reason})")
+    except (ValueError, OSError) as e:
+        return fail(str(e))
     if args.format == "markdown":
         print(format_markdown(report))
     else:

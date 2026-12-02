@@ -20,7 +20,14 @@ from pathlib import Path
 
 import pytest
 
+_image_file = pytest.importorskip("PIL.ImageFile")
+_load_truncated = _image_file.LOAD_TRUNCATED_IMAGES
 pytest.importorskip("weasyprint")
+# Importing weasyprint sets PIL's process-wide ImageFile.LOAD_TRUNCATED_IMAGES to
+# True, and this module is imported at collection, so every later test in the
+# session would decode truncated images as valid (it broke the truncated-hero tests
+# in test_hero_hardening.py and test_preflight_wave3.py). Put the flag back.
+_image_file.LOAD_TRUNCATED_IMAGES = _load_truncated
 pytest.importorskip("matplotlib")
 
 ROOT = Path(__file__).resolve().parent.parent

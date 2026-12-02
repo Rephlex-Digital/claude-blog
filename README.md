@@ -1,524 +1,404 @@
-<p align="center">
-  <img src="assets/banner.svg" alt="Claude Blog: AI Blog Writing and SEO Optimization Skill for Claude Code. Animated terminal-style banner with pixel-art CLAUDE BLOG wordmark, breathing orange gradient, scanning command palette, and pulsing status indicators" width="100%">
-</p>
+<!--
+  Claude Blog (claude-blog): free, open-source blog writing and SEO skill for Claude Code by Agrici Daniel.
+  AI blog writer that researches current sources, writes answer-first posts, checks on-page SEO, scores every post
+  out of 100 with an independent reviewer and runs five delivery gates. Google rankings and AI citations (GEO) in
+  ChatGPT, Perplexity, Gemini and Google AI Overviews, Schema.org, fact-checking, topic clusters, multilingual
+  hreflang publishing, images and audio. 32 skills, 30 commands, 5 agents. MIT licensed.
+-->
 
-# AI Blog Writing & SEO Optimization Skill for Claude Code (`claude-blog`)
+<img src="assets/readme/hero.svg" width="1200" height="420" alt="claude-blog hero: in Claude Code you type /blog write with a topic, the bots search the web, tag tier 1 to 3 sources and throw a clickbait page in the trash, and a blog post writes itself line by line. The blog-reviewer scores it 87 with one P0 for an unsourced statistic, the green bot slaps on a source as citation [1], the score climbs to 94, all five delivery gates open and the post is delivered, ready for Google and AI answers." />
 
-<p align="center">
-  <a href="https://agentskills.io"><img src="https://img.shields.io/badge/Agent%20Skills-Compatible-blue" alt="Agent Skill"></a>
-  <a href="https://github.com/AgriciDaniel/claude-blog/releases"><img src="https://img.shields.io/github/v/release/AgriciDaniel/claude-blog?label=public%20release" alt="Version"></a>
-  <a href="https://github.com/AgriciDaniel/claude-blog/actions"><img src="https://img.shields.io/github/actions/workflow/status/AgriciDaniel/claude-blog/ci.yml?branch=main&label=public%20CI" alt="CI"></a>
-  <a href="https://www.skool.com/ai-marketing-hub-pro"><img src="https://img.shields.io/badge/AI%20Marketing%20Hub-Pro%20community-purple" alt="Community"></a>
-  <img src="https://img.shields.io/badge/License-MIT-green" alt="License: MIT">
-  <img src="https://img.shields.io/badge/Python-3.11%2B-blue" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Sub--Skills-30-orange" alt="Sub-Skills">
-  <img src="https://img.shields.io/badge/Tests-187%20passing-brightgreen" alt="Tests: 187 passing">
-</p>
+<h1 align="center">Claude Blog</h1>
 
 <p align="center">
-  <a href="https://youtu.be/7Q4GaSgUFHo"><img src="https://img.youtube.com/vi/7Q4GaSgUFHo/maxresdefault.jpg" alt="Watch the Claude Blog v1.9.1 walkthrough on YouTube" width="640"></a>
+  <b>Free, open-source AI blog writer for <a href="https://claude.com/product/claude-code">Claude Code</a>.</b><br />
+  Posts that are researched, sourced and reviewed before you read a word.
 </p>
 
 <p align="center">
-  <strong><a href="https://youtu.be/7Q4GaSgUFHo">Watch the 12:48 v1.9.1 walkthrough on YouTube</a></strong> · See the 5-gate Blog Delivery Contract run live, including a 6-minute live demo of the <a href="https://claude-blog.md/blog/chatgpt-codex-vs-claude-code-2026">Codex vs Claude sample blog</a> being generated end-to-end.
+  <a href="#install">Install</a> ·
+  <a href="#see-it-in-action">Demo</a> ·
+  <a href="#commands">Commands</a> ·
+  <a href="#meet-the-team">Team</a> ·
+  <a href="#pricing">Pricing</a> ·
+  <a href="#how-a-post-ships">How it works</a> ·
+  <a href="#faq">FAQ</a>
 </p>
-
-> **Two versions of this skill.** Choose the one that fits how you work:
->
-> - 🌐 **Public open-source**: [`AgriciDaniel/claude-blog`](https://github.com/AgriciDaniel/claude-blog). MIT-licensed, public releases, open to anyone. Use this if you want the stable, downloadable, no-membership-required version.
-> - 🔒 **Community private mirror** (this repo): [`AI-Marketing-Hub/claude-blog`](https://github.com/AI-Marketing-Hub/claude-blog). Early access to in-development work (v1.9.0+ Blog Delivery Contract, hero ladder, mutation-tested regression coverage), and direct collaboration with the [AI Marketing Hub Pro](https://www.skool.com/ai-marketing-hub-pro) community. Requires membership.
->
-> The badges above track the **public** repo (`AgriciDaniel/claude-blog`) since the private mirror is not visible to shields.io. The publishing workflow (private dev, review, public release) is documented in [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
-
-> **Blog:** [See how claude-blog works](https://agricidaniel.com/blog/claude-code-blog-writer)
-
-**claude-blog is a Claude Code skill suite that writes, optimizes, and audits blog content at scale.** Every article is dual-optimized for Google rankings (December 2025 Core Update, E-E-A-T) and AI citation platforms (ChatGPT, Perplexity, AI Overviews). A v1.9.0 5-gate Delivery Contract scores every draft against a 100-point rubric and blocks anything below 90 from reaching you.
-
-## Key takeaways
-
-- **What it is**: a full-lifecycle blog engine: 30 sub-skills, 5 agents, 12 content templates, 21 on-demand references, 9 root-level Python scripts, 160 passing tests.
-- **Who it is for**: solo bloggers, marketing teams, agencies, and Claude Code skill builders who want production-grade content output, not one-shot drafts.
-- **Core promise**: every draft passes a 5-gate delivery contract (Capability, Format, Visual, Content Review, Asset Integrity) or the writer iterates up to 3 times before escalating to you.
-- **What makes it different**: it eats its own dogfood. Version-coherence is CI-enforced across 14 surfaces, prose-hygiene runs on every PR, three mutation-tested regression suites lock the v1.9.0 fixes, and `blog-reviewer` is a BLOCKING gate, not advisory.
-- **Today**: v1.9.0, released 2026-05-18. Works on Next.js MDX, Astro, Hugo, Jekyll, WordPress, Ghost, 11ty, Gatsby, and static HTML.
-
-## Who is claude-blog for?
-
-claude-blog serves three audiences with one engine:
-
-**Solo bloggers and creators** who want to ship one high-quality post per week without spending three hours on the SEO checklist. The orchestrator handles research, outline, draft, schema, internal linking, and citation verification in a single `/blog write` invocation.
-
-**Marketing teams and agencies** managing many posts across topics, languages, and platforms. The skill ships topic-cluster planning (`/blog cluster`), multilingual one-command publishing (`/blog multilingual`), cannibalization detection (`/blog cannibalization`), and persona-driven voice profiles (`/blog persona`) so the same engine produces consistent content across the team.
-
-**Claude Code skill builders** who want a production-grade reference for skill architecture, agent dispatch, delivery contracts, and CI gating. The repo demonstrates the Agent Skills open standard at Tier 4 complexity with 160 tests, version-coherence enforcement, installer-sync regression tests, and the v1.9.0 5-gate contract pattern. Read the source for inspiration; fork the patterns into your own skills.
-
-## What does claude-blog produce?
-
-Every draft ships as 8 artifacts in a single folder. A condensed specimen of the `.md` output:
-
-```markdown
----
-title: "Where Should a Claude Code Skill Plugin Install Itself?"
-description: "A working answer to the install-path question..."
-date: "2026-05-18"
-author: "Daniel Agrici"
-tags: [claude-code, skills, plugins, installation]
-canonical: "https://example.com/blog/skill-plugin-install-path"
----
-
-# Where Should a Claude Code Skill Plugin Install Itself?
-
-The short answer: most user-installable Claude Code skill plugins
-should ship to `~/.claude/skills/<name>/` for skill content,
-`~/.claude/agents/<name>.md` for agents, and
-`~/.claude/scripts/<helper>.py` for any Python helpers.
-
-## Key Takeaways
-- `~/.claude/skills/` is the SKILL.md surface area.
-- `~/.claude/agents/` holds agent markdown files.
-- ... (full article, sourced citations, FAQ, schema JSON-LD)
-```
-
-Alongside the `.md`, the contract also produces: rendered `.html` (XSS-safe JSON-LD, dark-mode-aware CSS), `.pdf` (Playwright or weasyprint), `hero.<ext>` (1200x630, generated via Banana MCP, Gemini, stock APIs, or Openverse), 3 viewport screenshots (`mobile-375.png`, `tablet-768.png`, `desktop-1280.png`), `review.md` (5-category scorecard with BLOCKING line), and `preflight-report.json` (the full audit trail).
-
-## Table of Contents
-
-- [Demo](#demo)
-- [Quick Start](#quick-start)
-- [Commands](#commands)
-- [How does claude-blog compare?](#how-does-claude-blog-compare)
-- [Features](#features)
-- [Delivery contract (v1.9.0)](#delivery-contract-v190)
-- [Architecture](#architecture)
-- [Requirements](#requirements)
-- [Frequently Asked Questions](#frequently-asked-questions)
-- [Roadmap](#roadmap)
-- [Uninstall](#uninstall)
-- [Integration](#integration)
-- [Documentation](#documentation)
-- [How to cite](#how-to-cite)
-- [Security & Code of Conduct](#security--code-of-conduct)
-- [Contributing](#contributing)
-- [License](#license)
-- [Related projects](#related-projects)
-- [Author](#author)
-
-## Demo
-
-[Watch the Demo on YouTube](https://www.youtube.com/watch?v=AeLC4iutG8w)
 
 <p align="center">
-  <img src="assets/blog-command-demo.gif" alt="claude-blog command demo: routing /blog subcommands through the orchestrator" width="100%">
+  <a href="https://github.com/AgriciDaniel/claude-blog/actions/workflows/ci.yml"><img src="https://github.com/AgriciDaniel/claude-blog/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://claude.com/product/claude-code"><img src="https://img.shields.io/badge/Claude%20Code-Plugin-blue" alt="Claude Code plugin" /></a>
+  <a href="https://agentskills.io"><img src="https://img.shields.io/badge/Agent%20Skills-compatible-2563eb" alt="Agent Skills compatible" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
+  <a href="https://github.com/AgriciDaniel/claude-blog/releases"><img src="https://img.shields.io/github/v/release/AgriciDaniel/claude-blog" alt="Latest release" /></a>
+  <a href="https://github.com/AgriciDaniel/claude-blog/stargazers"><img src="https://img.shields.io/github/stars/AgriciDaniel/claude-blog?style=flat" alt="GitHub stars" /></a>
+  <a href="https://www.skool.com/ai-marketing-hub-pro"><img src="https://img.shields.io/badge/AI%20Marketing%20Hub-Pro%20community-purple" alt="AI Marketing Hub Pro community" /></a>
 </p>
 
----
+**Claude Blog is a free blog writing skill for Claude Code.** Give it a topic and it researches current sources, writes the post, checks the SEO, has an independent reviewer score it and runs five delivery gates. You only see the post once it passes.
 
-## Quick Start
+What you get:
 
-> ℹ️ **Which version are you installing?**
->
-> - **Not an AI Marketing Hub Pro member?** Install from the public repo: [`AgriciDaniel/claude-blog`](https://github.com/AgriciDaniel/claude-blog). All the install commands below work there. Just swap `AI-Marketing-Hub/claude-blog` for `AgriciDaniel/claude-blog` and the plugin slug `claude-blog@ai-marketing-hub-claude-blog` for `claude-blog@agricidaniel-claude-blog`. Public releases ship there; this private mirror runs ahead.
-> - **Pro member?** The commands below install the **community version** with early access to in-development features. They require an authenticated `gh auth login` (or GitHub PAT) session with access to the `AI-Marketing-Hub` org. If `/plugin marketplace add` fails with a 404, your account is not in the org yet. DM in the [Skool community](https://www.skool.com/ai-marketing-hub-pro) to get added.
+- **A finished post.** Markdown, rendered HTML and PDF, a hero image with its license, and screenshots at phone, tablet and desktop widths plus dark mode.
+- **A reviewer that can say no.** The `blog-reviewer` agent scores every post out of 100 and blocks anything under 90 or with a P0 issue.
+- **Sources you can check.** Statistics come from tier 1 to 3 sources with dates, and `/blog factcheck` fetches every cited page to confirm the claim is there.
+- **SEO for Google and AI answers.** Answer-first structure, Schema.org markup and Google's latest guidance, so one post works for rankings and for citations in Google AI Overviews, ChatGPT, Perplexity and Gemini.
+- **Any language.** `/blog multilingual` writes the post, translates and localizes it, and adds the hreflang tags.
 
-**Plugin Install (Claude Code 1.0.33+):**
+Claude Blog is built from 32 skills and 5 specialist agents, with 30 `/blog` commands for everything around the post: strategy, topic clusters, audits, refreshes, images and audio.
+
+## See it in action
+
+Type `/blog` in Claude Code to see every command:
+
+![Claude Blog /blog command demo: routing /blog subcommands through the orchestrator](assets/blog-command-demo.gif)
+
+Write a post from one line, through research, review and all five gates:
+
+![Claude Blog /blog write demo: end-to-end article generation with the 5-gate delivery contract](assets/blog-write-demo.gif)
+
+[Watch the full walkthrough on YouTube](https://youtu.be/7Q4GaSgUFHo) or read [how it works](https://agricidaniel.com/blog/claude-code-blog-writer).
+
+## Install
+
+<img src="assets/readme/install.svg" width="1200" height="420" alt="Install claude-blog in Claude Code with two commands: add the marketplace and install the plugin. The newsstand opens, a claude-blog issue drops into the press, the inventory fills with 32 skills, 5 agents take the shelf, and /blog write starts level 1: research for your first blog post." />
+
+You need [Claude Code](https://claude.com/product/claude-code) and Python 3.11 or newer. Run these two commands inside Claude Code, then restart it:
 
 ```bash
-# Add marketplace (one-time)
-/plugin marketplace add AI-Marketing-Hub/claude-blog
-
-# Install plugin
-/plugin install claude-blog@ai-marketing-hub-claude-blog
+/plugin marketplace add AgriciDaniel/claude-blog
+/plugin install claude-blog@agricidaniel-blog
 ```
 
-**Recommended: clone, verify, then install** (lets you inspect `install.sh` and pin a release tag):
+The analyzer's two packages install with `pip install -r requirements.txt`. Rendering, screenshots and generated heroes use the optional `presentation` extra in [`pyproject.toml`](pyproject.toml) (Patchright, WeasyPrint, Markdown, Pillow, requests and google-genai); without a renderer, gate 3 blocks delivery instead of skipping it.
+
+<details>
+<summary><b>Standalone installer for Unix, macOS and Windows, with digests and uninstall</b></summary>
+<br />
+
+Recommended: clone, review, then install. `<commit-sha-or-release-tag>` is a release from `v2.3.0` on or a commit you reviewed, ideally a full commit SHA.
 
 ```bash
-git clone https://github.com/AI-Marketing-Hub/claude-blog.git
+git clone https://github.com/AgriciDaniel/claude-blog.git
 cd claude-blog
-git checkout v1.9.0          # pin to a release tag (latest as of 2026-05-18)
-chmod +x install.sh && ./install.sh
+git checkout <commit-sha-or-release-tag>
+# Review install.sh, uninstall.sh and scripts/installer_ownership.py.
+chmod +x install.sh
+./install.sh
 ```
 
-**One-Command Install (Unix/macOS):**
+Download and run on Unix and macOS, with the digest check:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AI-Marketing-Hub/claude-blog/main/install.sh | bash
+curl -fsSL -o install.sh https://raw.githubusercontent.com/AgriciDaniel/claude-blog/main/install.sh
+echo "fea1faa0bbdea3f1b577bd84cc685a2f7c4f75da248b7a116b39969b2817f6e3  install.sh" | sha256sum -c
+CLAUDE_BLOG_REF=<commit-sha-or-release-tag> bash install.sh
 ```
 
-**One-Command Install (Windows PowerShell):**
+Windows PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/AI-Marketing-Hub/claude-blog/main/install.ps1 | iex
+$env:CLAUDE_BLOG_REF = "<commit-sha-or-release-tag>"
+irm https://raw.githubusercontent.com/AgriciDaniel/claude-blog/main/install.ps1 -OutFile install.ps1
+pwsh -File ./install.ps1
 ```
 
-> Piping `curl` or `irm` to a shell gives the script execution authority on your machine. The clone-then-checkout-tag flow is safer because you can inspect what runs. Both flows authenticate against the private repo using your existing `gh auth` / GitHub credentials.
+Integrity is only as pinned as `CLAUDE_BLOG_REF`. Each digest is the SHA-256 of that one file with CRLF line endings normalized to LF, the form `raw.githubusercontent.com` serves (`install.sh`: the digest above; `install.ps1`: `55c40999f3d9c2261917f5160c8e880c23debc2941b1c13df4a6fc2379de180e`). The digests do not cover the code that does the work: the wrapper clones the repository at `CLAUDE_BLOG_REF` and hands over to that revision's own installer. A branch such as `main` moves, a tag can be re-pointed by whoever controls the repository, and a full commit SHA cannot. Pin a commit SHA you reviewed.
 
-**Verify installer integrity (recommended, VULN-IAC-001 hardening):**
+Do not install or uninstall from the `v2.2.0` tag: its `uninstall.sh` deletes whole `blog` and `blog-*` skill folders, including files you added. The safe installer starts at `v2.3.0`. It never uses `sudo`, backs up any file it replaces to `~/.claude/claude-blog-backups/<timestamp>/`, and stops with recovery steps if it finds a managed file you edited.
+
+Uninstall with `./uninstall.sh` (Unix, macOS) or `.\uninstall.ps1` (Windows). More in [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
+
+</details>
+
+**Your first post:**
 
 ```bash
-# Download, verify SHA-256, then run if the hash matches.
-curl -fsSL -o install.sh https://raw.githubusercontent.com/AI-Marketing-Hub/claude-blog/main/install.sh
-echo "029388e448dd29bed259b130c2be42e2f6a16d4d5b6801a61bfb4f49b621fc04  install.sh" | sha256sum -c
-bash install.sh
+claude                                       # start Claude Code
+
+/blog strategy "freelance CRM software"      # find the topics worth writing
+/blog write "best CRM for freelancers"       # research, write, review, gates
+/blog analyze posts/best-crm.md              # score any post you already have
+/blog multilingual "best CRM for freelancers" --languages de,fr,es
 ```
 
-The SHA-256 above is for the current `install.sh` at HEAD on `main`. Verify against [the canonical file](https://github.com/AI-Marketing-Hub/claude-blog/blob/main/install.sh) before running. The `install.ps1` companion hash is `6d03f353e5d844c4fe5c7c0b2500bd1e2aad02468cd544013bab876735cebf98`. Hashes are updated in this README on every installer change.
-
-Restart Claude Code after installation to activate.
+The platform is detected for you (Next.js MDX, Astro, Hugo, Jekyll, WordPress, Ghost, 11ty, Gatsby or static HTML), and frontmatter, images and schema follow it.
 
 ## Commands
 
-> 🚀 **First time? Try these three commands first**: `/blog strategy <niche>` to scope your blog, `/blog write <topic>` to generate your first article (the 5-gate contract runs automatically), and `/blog analyze <file>` to score it on the 100-point rubric.
+<img src="assets/readme/map.svg" width="1200" height="420" alt="claude-blog commands map: the three Claude Code bots walk a small publishing town with six stops, from writing a blog post to planning, quality checks, Google and AI answers, languages and media, and tick off all 30 /blog commands in the parchment log." />
 
-<p align="center">
-  <img src="assets/blog-write-demo.gif" alt="claude-blog /blog write demo: end-to-end article generation with the 5-gate Delivery Contract" width="100%">
-</p>
+30 commands in six groups. Open one to see what is inside; the full reference is in [`docs/COMMANDS.md`](docs/COMMANDS.md).
 
-<p align="center">
-  <img src="assets/diagrams/03-sub-skill-map-B.svg" alt="claude-blog sub-skill ecosystem: orchestrator hub at the center with 30 sub-skills organized into 8 thematic clusters (writing, strategy, quality, AI and search, multilingual, research, media, distribution); panel sizes auto-scale to skill counts" width="100%">
-</p>
+<details>
+<summary><b>Write and shape</b> (7 commands)</summary>
+<br />
 
-| Command | Description |
-|---------|-------------|
-| `/blog write <topic>` | Write a new blog post from scratch |
-| `/blog rewrite <file>` | Optimize an existing blog post |
-| `/blog analyze <file>` | Quality audit with 0-100 score |
-| `/blog brief <topic>` | Generate a detailed content brief |
-| `/blog calendar` | Generate an editorial calendar |
-| `/blog strategy <niche>` | Blog strategy and topic ideation |
-| `/blog outline <topic>` | SERP-informed content outline |
-| `/blog seo-check <file>` | Post-writing SEO validation |
-| `/blog schema <file>` | Generate JSON-LD schema markup |
-| `/blog repurpose <file>` | Repurpose for social, email, YouTube |
-| `/blog geo <file>` | AI citation readiness audit |
-| `/blog image [generate\|edit\|setup]` | AI image generation via Gemini |
-| `/blog audit [directory]` | Full-site blog health assessment |
-| `/blog cannibalization [directory]` | Detect keyword overlap across posts |
-| `/blog factcheck <file>` | Verify statistics against cited sources |
-| `/blog persona [create\|list\|apply]` | Manage writing personas and voice profiles |
-| `/blog taxonomy [sync\|audit\|suggest]` | Tag/category CMS management |
-| `/blog notebooklm <question>` | Query NotebookLM for source-grounded research |
-| `/blog audio [generate\|voices\|setup]` | Generate audio narration via Gemini TTS |
-| `/blog google [command] [args]` | Google API data: PSI, CrUX, GSC, GA4, NLP, YouTube, Keywords |
-| `/blog cluster [plan\|execute] <seed>` | Semantic topic-cluster planning + execution (hub-and-spoke) |
-| `/blog multilingual <topic> --languages <codes>` | Write, translate, localize, and emit hreflang in one command |
-| `/blog translate <file> --to <codes>` | SEO-optimized translation with format preservation |
-| `/blog localize <file> --locale <code>` | Cultural deep-adaptation per locale |
-| `/blog locale-audit <directory>` | Multilingual content QA (completeness, hreflang, parity, freshness) |
-| `/blog flow [find\|optimize\|win\|prompts\|sync]` | FLOW framework prompts (evidence-led, 30 blog-applicable) |
-| `/blog brand [init\|show\|update]` | Generate BRAND.md + VOICE.md context auto-loaded by all sub-skills |
-| `/blog discourse <topic>` | API-free last-30-days discourse research; produces DISCOURSE.md |
+- <code>/blog write &lt;topic&gt;</code>: A new post: researched, written, reviewed and gated
+- <code>/blog rewrite &lt;file&gt;</code>: Improve an existing post with sourced statistics (alias <code>/blog update</code>)
+- <code>/blog outline &lt;topic&gt;</code>: An outline shaped by what already ranks
+- <code>/blog brief &lt;topic&gt;</code>: A content brief with competitive analysis
+- <code>/blog style learn &lt;paths&gt;</code>: Learn your voice from 5 to 10 of your posts
+- <code>/blog persona [create | list | use | show]</code>: Writing personas with tone settings
+- <code>/blog brand [init | show | update]</code>: BRAND.md and VOICE.md that every skill reads
 
-> **30 sub-skill directories total**: 29 user-invokable (28 distinct slash commands + `/blog update` aliased to rewrite) + 1 internal-only (`blog-chart`, invoked by blog-write/blog-rewrite for inline SVG charts). `blog-image` is user-invokable AND callable internally.
+</details>
 
-## How does claude-blog compare?
+<details>
+<summary><b>Plan and research</b> (5 commands)</summary>
+<br />
 
-claude-blog is a structured pipeline. Direct LLM prompting is a one-shot. Hosted SaaS tools are closed-source. Here is the honest tradeoff matrix:
+- <code>/blog strategy &lt;niche&gt;</code>: Positioning and the topics worth writing
+- <code>/blog calendar [monthly | quarterly] [niche]</code>: An editorial calendar built on topic clusters
+- <code>/blog cluster [plan | execute] &lt;seed or cluster-plan.json&gt;</code>: Plan and write a pillar with its supporting posts
+- <code>/blog discourse &lt;topic&gt;</code>: What people ask on Reddit, YouTube and Hacker News, no API keys
+- <code>/blog notebooklm ask &lt;question&gt;</code>: Source-grounded answers from your NotebookLM notebooks
 
-| Capability | claude-blog | Direct Claude / ChatGPT prompt | Copy.ai / Jasper | Build it yourself |
-|---|:---:|:---:|:---:|:---:|
-| Full article in one command, with iteration loop | ✅ (5-gate contract, up to 3 retries) | ⚠️ one-shot | ✅ | ❌ |
-| Sourced statistics with verification | ✅ `/blog factcheck` fetches source URLs | ❌ hallucinates | ❌ | ⚠️ manual |
-| AI citation optimization (GEO / AEO) | ✅ dedicated `/blog geo` audit | ❌ | ❌ | ⚠️ |
-| Blocking content review (score >= 90 to deliver) | ✅ `blog-reviewer` agent | ❌ | ❌ | ❌ |
-| Multilingual + hreflang one-command | ✅ `/blog multilingual` | ⚠️ no hreflang | ⚠️ | ❌ |
-| Topic-cluster planning (hub-and-spoke) | ✅ `/blog cluster` | ❌ | ⚠️ | ❌ |
-| Audio narration | ✅ Gemini TTS, 30 voices | ❌ | ❌ | ❌ |
-| Hero image generation (4-step ladder) | ✅ Banana, Gemini, stock, Openverse | ❌ | ⚠️ stock only | ⚠️ |
-| Persistent brand and voice context | ✅ BRAND.md + VOICE.md auto-loaded | ❌ per-prompt | ⚠️ limited | ❌ |
-| Open-source, MIT, no usage cost | ✅ free | ❌ subscription | ❌ subscription | ✅ |
+</details>
 
-claude-blog is not better at everything. Direct prompting is faster for a single throwaway draft. Hosted SaaS is easier for non-developers. DIY is more flexible for unique pipelines. claude-blog fits where you want production-grade content at scale without a SaaS subscription.
+<details>
+<summary><b>Check quality</b> (6 commands)</summary>
+<br />
 
-## Features
+- <code>/blog analyze &lt;file or url&gt;</code>: The 100-point score in five categories
+- <code>/blog seo-check &lt;file&gt;</code>: On-page SEO checklist after writing
+- <code>/blog factcheck &lt;file&gt;</code>: Fetch every cited source and check the claim
+- <code>/blog audit [directory]</code>: Health check for a whole blog
+- <code>/blog cannibalization [directory]</code>: Posts competing for the same keyword
+- <code>/blog decay &lt;current&gt; &lt;previous&gt;</code>: Posts losing clicks, from Search Console exports
 
-### 12 content templates
-Auto-selected by topic and intent: how-to guide, listicle, case study, comparison, pillar page, product review, thought leadership, roundup, tutorial, news analysis, data research, FAQ knowledge base.
+</details>
 
-### 5-category quality scoring (100 points)
-| Category | Points | Focus |
-|----------|--------|-------|
-| Content Quality | 30 | Depth, readability, originality, engagement |
-| SEO Optimization | 25 | Headings, title, keywords, links, meta |
-| E-E-A-T Signals | 15 | Author, citations, trust, experience |
-| Technical Elements | 15 | Schema, images, speed, mobile, OG tags |
-| AI Citation Readiness | 15 | Citability, Q&A format, entity clarity |
+<details>
+<summary><b>Search and AI answers</b> (4 commands)</summary>
+<br />
 
-Scoring bands: Exceptional (90-100), Strong (80-89), Acceptable (70-79), Below Standard (60-69), Rewrite (<60). The v1.9.0 contract blocks delivery below 90.
+- <code>/blog geo &lt;file&gt;</code>: How ready a post is to be cited by AI answers
+- <code>/blog schema &lt;file&gt;</code>: JSON-LD structured data for the post
+- <code>/blog google [command]</code>: PageSpeed, CrUX, Search Console, GA4, NLP, YouTube and Keyword Planner data
+- <code>/blog flow [find | optimize | win | prompts | sync]</code>: FLOW framework prompts
 
-### AI content detection
-Burstiness scoring on sentence-length variance, known AI-phrase detection (17 phrases), and vocabulary diversity (TTR). Flags content that reads as machine-generated before it reaches the reviewer.
+</details>
 
-### Persona-driven writing
-Configurable writing personas with the NNGroup 4-dimension tone framework (formal/casual, serious/funny, respectful/irreverent, matter-of-fact/enthusiastic). Manage voice profiles per blog or author, with readability bands (Consumer, Professional, Technical) and style enforcement at draft time.
+<details>
+<summary><b>More languages</b> (4 commands)</summary>
+<br />
 
-### Fact-checking pipeline
-`/blog factcheck` fetches every cited source URL and scores claim confidence as exact match, paraphrase, or not found. Ensures every data point is accurate and traceable, not invented.
+- <code>/blog multilingual &lt;topic&gt; --languages &lt;codes&gt;</code>: Write, translate, localize and add hreflang in one go
+- <code>/blog translate &lt;file&gt; --to &lt;language&gt;</code>: Translation that keeps formatting, schema and charts
+- <code>/blog localize &lt;file&gt; --locale &lt;locale&gt;</code>: Cultural adaptation for one market
+- <code>/blog locale-audit &lt;directory&gt;</code>: Quality checks across every language version
 
-### Keyword cannibalization detection
-`/blog cannibalization` identifies keyword overlap across blog posts using local grep analysis or DataForSEO API. Severity scoring with merge or differentiate recommendations prevents posts from competing against each other in SERPs.
+</details>
 
-### CMS taxonomy management
-Tag and category sync supporting WordPress REST, Shopify GraphQL, Ghost, Strapi, and Sanity. Includes tag suggestion, sync, and audit workflows.
+<details>
+<summary><b>Media and distribution</b> (4 commands)</summary>
+<br />
 
-### Dual optimization
-Every article targets both Google rankings and AI citation platforms:
-- **Google**: December 2025 Core Update compliance, E-E-A-T signals, schema markup, internal linking, Core Web Vitals awareness via blog-google.
-- **AI Citations**: Answer-first formatting, citation capsules, passage-level citability (120-180 word blocks), FAQ schema, entity clarity.
+- <code>/blog image [generate | edit]</code>: Hero and inline images with Gemini, after you approve the cost
+- <code>/blog audio [generate | voices | setup]</code>: Narration with Gemini text to speech, after you approve the cost
+- <code>/blog repurpose &lt;file&gt;</code>: Turn a post into posts for Reddit, LinkedIn, YouTube and newsletters
+- <code>/blog taxonomy [suggest | sync | audit]</code>: Tags and categories for your CMS
 
-### Visual media
-- Pixabay, Unsplash, and Pexels image sourcing with HTTP 200 verification and auto-generated alt text.
-- AI image generation via Gemini for hero images, inline illustrations, and social cards. Requires a free Google AI API key.
-- Built-in SVG chart generation in 7 styles (bar, grouped bar, lollipop, donut, line, area, radar).
-- YouTube video embedding with `srcdoc` lazy loading and noscript AI-crawler fallback.
-- Image density targets calibrated per content type.
+</details>
 
-### Google API integration (v1.6.5+)
-13 commands across 4 credential tiers, all free at normal usage:
-- **Tier 0** (API key): PageSpeed Insights, CrUX Core Web Vitals (25-week history), YouTube video search, NLP entity analysis.
-- **Tier 1** (OAuth): Search Console performance, URL Inspection, Indexing API.
-- **Tier 2** (GA4): Organic traffic reports.
-- **Tier 3** (Ads): Google Ads Keyword Planner.
+## Meet the team
 
-### NotebookLM research
-Query Google NotebookLM for source-grounded research from user-uploaded documents. Tier 1 data quality with zero hallucination risk because the answers are extracted from documents you uploaded.
+<img src="assets/readme/team.svg" width="1200" height="420" alt="The claude-blog team: an editor and five agents step onto a turntable one by one. Your Claude Code session plans and renders the blog post, the researcher finds tiered sources, the writer adds a cited answer, the SEO agent checks the page, the reviewer scores it 94 out of 100 and the translator ships it with hreflang." />
 
-### Audio narration
-`/blog audio` generates audio narration via Gemini TTS. Three modes: summary (200-300 words), full article, two-speaker dialogue. 30 voices, 80+ languages.
+<details>
+<summary><b>All five agents and the editor</b></summary>
+<br />
 
-### Platform support
-Next.js MDX, Astro, Hugo, Jekyll, WordPress, Ghost, 11ty, Gatsby, and static HTML.
-
-### Foundational methodologies (v1.8.0)
-Five reference documents under `skills/blog/references/` define the editorial and research methodology applied across all sub-skills. They are loaded on demand by the orchestrator:
-
-| Reference | Purpose | Used by |
+| Agent | Job | Tools |
 |---|---|---|
-| `ai-slop-detection.md` | Two-tier first-order (phrases) + second-order (structural rhythm) AI-content detection | `blog-rewrite`, `blog-reviewer`, `blog-analyze` |
-| `editorial-heuristics.md` | 10 Nielsen-adapted heuristics with 0-4 scoring + P0-P3 severity tagging | `blog-analyze --rubric` |
-| `cognitive-load.md` | Per-section concept-density (entities, numerics, jargon, forward refs, clause depth) | `blog-analyze --cognitive-load`, `scripts/cognitive_load.py` |
-| `research-quality.md` | 5-dimension research rubric + 4 pre-flight keyword-trap classes + freshness floors | `blog-researcher`, `blog-discourse`, `blog-brief`, `blog-strategy` |
-| `synthesis-contract.md` | 6 LAWs governing research synthesis (no trailing Sources block, inline citations, etc.) | All research-synthesis sub-skills |
+| `/blog` (your session) | Plans the post, resolves images, charts and links, renders, runs the gates | Skills and scripts |
+| [`blog-researcher`](agents/blog-researcher.md) | Current statistics from tier 1 to 3 sources, image leads, content gaps | WebSearch, WebFetch, Read, Grep, Glob |
+| [`blog-writer`](agents/blog-writer.md) | Answer-first drafts with every number sourced | Read, Write, Edit, Grep, Glob |
+| [`blog-seo`](agents/blog-seo.md) | Title, meta description, headings, links, canonical and Open Graph tags | Read, Grep, Glob |
+| [`blog-reviewer`](agents/blog-reviewer.md) | The 100-point score and the blocking verdict | Read, Grep, Glob |
+| [`blog-translator`](agents/blog-translator.md) | Native translations that keep markdown, schema and charts intact | Read, Write, Edit, Glob, Grep |
 
-Adapted from `pbakaus/impeccable` (Apache 2.0) and `mvanhorn/last30days-skill` (MIT). See [`CONTRIBUTORS.md`](CONTRIBUTORS.md) for attribution.
+Of the five agents, only the writer and the translator can edit files. The researcher is the only agent with web access, and agents cannot start other agents: `/blog` sends each one its job.
 
-### FLOW framework
+</details>
 
-The FLOW framework (Find, Leverage, Optimize, Win) is the evidence-led workflow shared with [`AgriciDaniel/flow`](https://github.com/AgriciDaniel/flow) (CC BY 4.0). Each phase contributes prompts to the orchestrator pipeline; `/blog flow` exposes 30 ready-to-run prompts indexed by phase.
+**Who it is for:**
 
-<p align="center">
-  <img src="assets/diagrams/04-framework-B.svg" alt="FLOW framework radial wheel: four phases (Find for topic discovery, Leverage for asset amplification, Optimize for content improvement, Win for reader conversion) arranged around a central hub, with 10 representative prompts on the outer ring" width="100%">
-</p>
+- **Bloggers and solo founders** who want posts they can publish without rewriting them first.
+- **Content and SEO teams** that want every post scored, sourced and checked the same way.
+- **Agencies** that write for several clients, in several languages, from one setup.
 
-## Delivery contract (v1.9.0)
+## Pricing
 
-<p align="center">
-  <img src="assets/diagrams/02-pipeline-A.svg" alt="5-gate Blog Delivery Contract pipeline: Capability Discovery, Format Completeness, Visual Verification, Content Review (BLOCKING gate, score must be 90 or higher with zero P0 issues), and Asset and Link Integrity. Iterates up to 3 times on failure before escalating to the user" width="100%">
-</p>
+<img src="assets/readme/shop.svg" width="1200" height="420" alt="claude-blog pricing, same blog post at two shops: a freelance writer rings up $720 for research, a 1,500-word post, an SEO pass and a fact check, and a year of weekly posts climbs to $37,440. At the claude-blog stall, which is MIT licensed and runs on your Claude Code plan, the crew fills a cart for 0 coins, ready for Google and AI answers, and the writer faints." />
 
-Every blog passes a 5-gate contract before being shown to the user. The user is never the first reviewer; the gates are.
+<details>
+<summary><b>The full comparison</b></summary>
+<br />
 
-| Gate | Enforces | Implementation |
-|---|---|---|
-| 1. Capability Discovery | Required tools and agents present before write | `scripts/blog_preflight.py --gate 1` |
-| 2. Format Completeness | `.md` + `.html` + `.pdf` + real hero image | `scripts/blog_render.py`, `scripts/generate_hero.py` |
-| 3. Visual Verification | No SVG overflow, valid JSON-LD, dark mode renders correctly | `patchright` / `playwright` at 3 viewport widths |
-| 4. Content Review (BLOCKING) | `blog-reviewer` score 90+ AND zero P0 issues | `agents/blog-reviewer.md` (blocking, v1.9.0) |
-| 5. Asset + Link Integrity | Every img resolves, og:image exists, links return 200, wordCount within 5% | `scripts/blog_preflight.py --gate 5` |
+| | Writing it yourself | Hiring a writer | AI writing apps | **Claude Blog** |
+|---|---|---|---|---|
+| **Cost per post** | Your hours | $300 to $1,000 or more | A monthly plan | **Free, with your Claude Code plan** |
+| **Every statistic sourced and dated** | Depends | Depends | Rarely | **Yes, tier 1 to 3 sources** |
+| **Independent review before delivery** | You | An editor, if you pay for one | No | **Yes, 90 out of 100 to ship** |
+| **Checked for AI answers** | Rarely | Rarely | Sometimes | **Yes, scored out of 15** |
+| **Translations with hreflang** | No | Extra cost | Sometimes | **Yes, `/blog multilingual`** |
+| **Your files stay with you** | Yes | Yes | Often in their cloud | **Yes, on your machine** |
 
-Hero image ladder: Banana MCP, direct Gemini API, premium stock (Unsplash, Pexels, Pixabay), Openverse public API. First available wins. Block-and-iterate up to 3 times on any gate failure before escalating to the user. Full spec: [`skills/blog/references/blog-delivery-contract.md`](skills/blog/references/blog-delivery-contract.md).
+> Typical market prices, for illustration. Your numbers may differ. Generated images and narration use the paid Gemini API, and Claude Blog asks before it spends anything.
 
-## Architecture
+</details>
 
-<p align="center">
-  <img src="assets/diagrams/01-architecture-B.svg" alt="claude-blog system architecture: left-to-right pipeline from user command through orchestrator routing, sub-skill execution, and agent dispatch to the 5-gate delivery contract before reaching the user" width="100%">
-</p>
+## How a post ships
 
-claude-blog ships as one orchestrator plus 29 sub-skills, 5 agents, 21 references, 12 templates, and 9 root-level scripts. The orchestrator routes user commands to sub-skills, which spawn agents and call scripts via Bash.
+1. **It researches first.** `blog-researcher` finds current statistics from tier 1 to 3 sources, with dates, plus image leads and the gaps other posts leave open.
+2. **It writes answer first.** `blog-writer` drafts the post with every number sourced, and `/blog` renders it as Markdown, HTML and PDF with a hero image.
+3. **It has to pass.** `blog-reviewer` scores the exact draft that ships, and five gates check it. When a gate blocks, the draft is fixed, rendered again and reviewed again, with 3 runs in all. If the third still fails you get the diagnostic, never a half-checked post.
 
-| Layer | Count | Where |
-|---|---:|---|
-| Sub-skills (user-invokable) | 29 | `skills/blog-*/SKILL.md` |
-| Sub-skills (internal) | 1 | `skills/blog-chart/SKILL.md` |
-| Specialized agents | 5 | `agents/blog-*.md` |
-| On-demand references | 21 | `skills/blog/references/*.md` |
-| Content templates | 12 | `skills/blog/templates/*.md` |
-| Root-level Python scripts | 9 | `scripts/*.py` |
-| Tests | 160 | `tests/test_*.py` |
+| Gate | What it checks |
+|---|---|
+| 1. Capability | The reviewer agent and a way to get a hero image are there before writing starts |
+| 2. Format | `.md`, `.html`, `.pdf` and a valid hero exist, no leftover `[IMAGE]`, `[CHART]` or `[INTERNAL-LINK]` markers, clean HTML |
+| 3. Visual | Screenshots at 375, 768 and 1280 pixels and in dark mode, valid JSON-LD, nothing overflowing |
+| 4. Review | `blog-reviewer` gives 90 or more with zero P0 issues, on the exact draft that ships |
+| 5. Links | Images resolve, links work, and the word count matches the schema |
 
-Full directory tree, data flow diagrams, scoring methodology, and extension points: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+<details>
+<summary><b>See a review</b>: the scorecard the reviewer returns</summary>
 
-## Requirements
+```markdown
+## Quality Review: Best CRM for Freelancers
 
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI installed and configured.
-- Python 3.11+ (for quality scoring, the 5-gate delivery contract runners, and lint).
-- Optional: `pip install -r requirements.txt` for advanced analysis (readability scoring, schema detection).
+### Overall Score: 94/100 - Exceptional
+| Category              | Score | Max |
+|-----------------------|-------|-----|
+| Content Quality       | 28    | 30  |
+| SEO Optimization      | 24    | 25  |
+| E-E-A-T Signals       | 14    | 15  |
+| Technical Elements    | 14    | 15  |
+| AI Citation Readiness | 14    | 15  |
 
-### Quality gates (CI-enforced on every PR)
+zero P0 issues found
 
-1. **pytest**: 160 tests across security, behavioral, regression, and delivery-contract suites.
-2. **Plugin validation**: `claude plugin validate .` plus hand-rolled JSON/regex checks.
-3. **Stale-path lint**: catches drift in `references/` and `templates/` cross-references.
-4. **Prose hygiene**: `scripts/lint_prose.py` (fence-aware, backtick-aware) enforces the CONTRIBUTING.md no-em-dash, no-en-dash, no-` -- ` rule.
-5. **Version coherence**: `tests/test_version_coherence.py` asserts `pyproject.toml`, `plugin.json`, `CITATION.cff`, and `skills/blog/SKILL.md` frontmatter all match.
-6. **Command coherence**: `tests/test_command_coherence.py` asserts `skills/blog/SKILL.md` and `docs/COMMANDS.md` declare the same command set.
-
-Run locally before pushing:
-```bash
-python -m pytest tests/
-python3 scripts/lint_prose.py
-claude plugin validate .
+Nonce: 3f9c1e...
+BLOCKING: false (cleared review gate; 94/100 overall, no P0)
 ```
 
-## Frequently Asked Questions
+The nonce ties the review to the draft it read. Change the post and the gates ask for a new review. Example scores.
 
-### What is claude-blog?
-claude-blog is a Claude Code skill suite for writing, optimizing, and auditing blog content. It runs 30 sub-skills and 5 agents through a 5-gate delivery contract so that every article meets a 90/100 quality bar before it reaches you.
+</details>
 
-### How is claude-blog different from prompting Claude or ChatGPT directly?
-Direct prompting gives you one draft from one prompt. claude-blog gives you a structured pipeline: research with sourced statistics, outline approval, draft generation, multi-pass quality scoring, AI-content detection, fact verification, schema injection, and a blocking review that iterates up to 3 times before delivery. The skill enforces what a senior editor would otherwise do manually.
+Every rule lives in one file: [`blog-delivery-contract.md`](skills/blog/references/blog-delivery-contract.md). Read the [architecture](docs/ARCHITECTURE.md) for the rest.
 
-### Do I need an AI Marketing Hub Pro membership to use claude-blog?
-No. The public open-source version at [`AgriciDaniel/claude-blog`](https://github.com/AgriciDaniel/claude-blog) is MIT-licensed and free for anyone with Claude Code. The private mirror at `AI-Marketing-Hub/claude-blog` is for Pro members who want early access to in-development features and direct collaboration with the community.
+## FAQ
 
-### What blog platforms does claude-blog support?
-Next.js MDX, Astro, Hugo, Jekyll, WordPress, Ghost, 11ty, Gatsby, and static HTML. The orchestrator auto-detects the platform from project signals and adjusts frontmatter, image embedding, and schema injection accordingly.
+<details>
+<summary><b>Is it really free?</b></summary>
+<br />
 
-### Does claude-blog hallucinate statistics?
-No. Every cited statistic flows through `/blog factcheck`, which fetches the source URL and scores the claim confidence (exact match, paraphrase, not found). The `blog-reviewer` agent blocks publication if a citation cannot be verified or if AI-content detection flags the prose as machine-generated.
+Yes. Claude Blog is MIT licensed and runs on your Claude Code plan. Gemini images, narration and NotebookLM are optional, and Claude Blog asks before using any of them.
 
-### What is the 5-gate Blog Delivery Contract?
-A code-enforced pre-presentation pipeline that runs on every draft: Capability Discovery, Format Completeness, Visual Verification at 3 viewport widths, Content Review (BLOCKING; score 90+ and zero P0), and Asset + Link Integrity. The orchestrator iterates the writer up to 3 times on any gate failure before escalating to you. Full spec in [`skills/blog/references/blog-delivery-contract.md`](skills/blog/references/blog-delivery-contract.md).
+</details>
 
-### Can I use claude-blog in multiple languages?
-Yes. `/blog multilingual <topic> --languages en,de,fr,es,ja` writes the post, translates it preserving frontmatter and schema, runs cultural deep-adaptation per locale, and emits hreflang tags plus a CMS-ready language map in a single command.
+<details>
+<summary><b>Does it make up statistics?</b></summary>
+<br />
 
-### How do I cite claude-blog in academic work?
-See the [How to cite](#how-to-cite) section below or the [`CITATION.cff`](CITATION.cff) file in the repo root. GitHub surfaces the structured citation file via the "Cite this repository" button on the public mirror page.
+It is built to stop that. Statistics must come from tier 1 to 3 sources with a date, the reviewer blocks unsupported claims that the post depends on, and `/blog factcheck` fetches each cited page to check the number is there. You should still read what you publish.
 
-### Is claude-blog secure to install?
-The installer ships only Python scripts and markdown files, never executes remote code beyond what `pip install -r requirements.txt` brings in, and is reviewed against the project [`SECURITY.md`](SECURITY.md) policy on every change. The clone-then-checkout-tag install flow lets you inspect `install.sh` before running it. See [`SECURITY.md`](SECURITY.md) for the full threat model.
+</details>
 
-## Roadmap
+<details>
+<summary><b>Do I need API keys?</b></summary>
+<br />
 
-<p align="center">
-  <img src="assets/diagrams/05-roadmap-A.svg" alt="claude-blog wave roadmap on a horizontal timeline: v1.6.0 foundation (Mar 2026), v1.7.0 FLOW framework (Apr 2026), v1.8.0 impeccable methodology (May 2026), v1.9.0 delivery contract (current, May 2026), v2.0.0 multi-CMS publishing (Q3 2026), v3.0.0 blog-as-code (Q1 2027)" width="100%">
-</p>
+No. Writing, reviewing and the gates work without keys, and the hero image falls back to free Openverse photos. Keys add options: Gemini for generated images and narration, Unsplash, Pexels or Pixabay for stock photos, and Google APIs for Search Console, PageSpeed and Analytics data.
 
-**v1.9.1 (next)**
-- Shared `_count_body_words(html)` function between `blog_render` and `blog_preflight` to close the v1.9.0 audit residual.
-- `generate_hero.py` exit-code semantics: non-zero on no-image-gen-path (currently returns JSON error with exit 0).
-- Iteration-loop coverage test verifying the orchestrator escalates after 3 reviewer BLOCKS, not 4.
-- Sweep remaining docs (CONTRIBUTORS, NOTICE, SECURITY, PRIVACY, TEMPLATES, TROUBLESHOOTING, MCP-INTEGRATION, DEMO) for any residual v1.x stratum drift.
+</details>
 
-**v1.10 (vision)**
-- Live SERP-informed outline refinement via DataForSEO mid-write.
-- Eval harness measuring blog quality across configurations (BRAND.md presence, persona variant, multilingual mode).
-- Code-enforced iteration counter (currently orchestrator-instruction; promote to script-level).
+<details>
+<summary><b>Will my posts get cited by ChatGPT and Google AI Overviews?</b></summary>
+<br />
 
-**v2.0 (long-term)**
-- Headless preview server integration: the 5-gate contract runs against a real domain preview instead of local HTML.
-- Per-platform CMS publishing connectors (WordPress, Ghost, Sanity) with idempotent re-publish on rewrite.
-- Real-time AI-citation tracking dashboard (which posts get cited by ChatGPT, Perplexity, AI Overviews; visibility heatmap).
+Nobody can promise a citation. Claude Blog writes in the shape AI answers quote: a direct answer first, sourced numbers, clear headings, FAQ sections and schema, and the reviewer scores AI citation readiness out of 15. `/blog geo` checks any post you already have.
 
-Open an issue with the `roadmap` label if you want to propose or vote on something.
+</details>
 
-## Uninstall
+<details>
+<summary><b>How is it different from asking Claude to write a post?</b></summary>
+<br />
 
-Unix/macOS:
-```bash
-chmod +x uninstall.sh && ./uninstall.sh
-```
+A prompt gives you one draft. Claude Blog runs a pipeline: research with sources, an outline, the draft, an independent review and five gates that code enforces, plus commands for everything around the post such as audits, refreshes, clusters and translations.
 
-Windows (PowerShell):
-```powershell
-.\uninstall.ps1
-```
+</details>
 
-## Integration
+<details>
+<summary><b>Does it work with WordPress, Next.js or Hugo?</b></summary>
+<br />
 
-Chart generation and YouTube video embedding are built-in. Google API data requires a free API key (see `/blog google setup`).
+Yes. It detects Next.js MDX, Astro, Hugo, Jekyll, WordPress, Ghost, 11ty, Gatsby and static HTML, and writes frontmatter, image paths and schema the way that platform expects.
 
-**Optional companion skills** (deeper analysis of published pages):
+</details>
 
-| Skill | Integration |
-|-------|-------------|
-| `/seo` | Deep SEO analysis of published blog pages |
-| `/seo-schema` | Schema markup validation and generation |
-| `/seo-geo` | AI citation optimization audit |
-| `/seo-google` | Google API data (shared config with blog-google) |
+<details>
+<summary><b>Does my content leave my computer?</b></summary>
+<br />
 
-## Documentation
+Claude Blog runs inside Claude Code, so your drafts are sent to Claude, the same as anything else you work on there. The researcher reads public web pages to find sources. Files are written to your machine. When you have no image keys, the free hero search sends the post title and a few tags to Openverse. No other service sees your content unless you turn on an optional API yourself.
 
-Detailed documentation is in [`docs/`](docs/):
+</details>
 
-- [Installation Guide](docs/INSTALLATION.md): Unix, macOS, Windows, manual install.
-- [Command Reference](docs/COMMANDS.md): Full command reference with examples.
-- [Architecture](docs/ARCHITECTURE.md): System design and component overview.
-- [Publishing Workflow](docs/PUBLISHING.md): Private-to-public release flow (Pro maintainers).
-- [Templates](docs/TEMPLATES.md): Template reference and customization.
-- [Troubleshooting](docs/TROUBLESHOOTING.md): Common issues and fixes.
-- [MCP Integration](docs/MCP-INTEGRATION.md): Optional MCP server setup.
+<details>
+<summary><b>Good to know: requirements, Blog Studio and a known warning</b></summary>
+<br />
 
-## How to cite
+**Requirements.** Claude Code and Python 3.11 or newer. PDF rendering and screenshots need the `presentation` extra in `pyproject.toml`.
 
-If you use claude-blog in research or production, please cite the project:
+**Blog Studio.** An optional companion plugin in the same marketplace: a live status band, a pipeline and five-gate panel, a history of past posts and a **Run checks** button. Install it with `/plugin install blog-studio@agricidaniel-blog`. It lives on the [`blog-studio` branch](https://github.com/AgriciDaniel/claude-blog/tree/blog-studio/plugins/blog-studio), needs claude-blog 2.3.2 or later, and the standalone installers never enable it.
 
-```bibtex
-@software{Agrici_claude_blog_2026,
-  author       = {Agrici, Daniel},
-  title        = {claude-blog: AI Blog Writing and SEO Optimization Skill for Claude Code},
-  year         = {2026},
-  url          = {https://github.com/AgriciDaniel/claude-blog},
-  version      = {1.9.0},
-  license      = {MIT}
-}
-```
+**Known warning.** `claude plugin validate` on Claude Code 2.1.292 and later reports the name `claude-blog` as reserved. The plugin still installs and loads, and CI tolerates exactly that one finding. See [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md#plugin-validate-reports-claude-blog-as-reserved).
 
-GitHub also surfaces the structured [`CITATION.cff`](CITATION.cff) file via "Cite this repository" on the public mirror page.
+</details>
 
-## Security & Code of Conduct
+## What's new
 
-- **Security policy + threat model**: [`SECURITY.md`](SECURITY.md). v1.8.x hardening pass closed every known finding; v1.9.0 adds XSS-safe JSON-LD, O_NOFOLLOW symlink refusal, and frontmatter validation, all mutation-test verified. To report a vulnerability privately, follow the disclosure procedure in [`SECURITY.md`](SECURITY.md).
-- **Code of Conduct**: [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Contributor Covenant. Be excellent to each other.
+**v2.3.2** makes Blog Studio work with the real engine, makes paid image calls opt-in in code and tightens the review gate. **v2.3.1** added Blog Studio as an optional second plugin, and **v2.3.0** brought the safe standalone installer, which backs up what it replaces and never deletes your own files. Full notes in the [changelog](CHANGELOG.md).
 
-## Contributing
+## More from the same family
 
-Contributions welcome. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for guidelines. Before opening a PR:
+| Project | What it does |
+|---|---|
+| [Claude SEO](https://github.com/AgriciDaniel/claude-seo) | SEO audits for Google and AI search, with 19 specialist agents |
+| [Claude Obsidian](https://github.com/AgriciDaniel/claude-obsidian) | An AI second brain that turns your sources into a linked Obsidian wiki |
+| [Claude Ads](https://github.com/AgriciDaniel/claude-ads) | Paid ads audits across 12 platforms, from Google and Meta to TikTok |
+| [Claude Banana](https://github.com/AgriciDaniel/banana-claude) | AI image generation for posts and social previews |
+| [FLOW](https://github.com/AgriciDaniel/flow) | An evidence-led SEO framework with AI prompts (CC BY 4.0) |
 
-1. Run `python -m pytest tests/` (all 160 must pass).
-2. Run `python3 scripts/lint_prose.py --root .` (zero violations).
-3. Run `claude plugin validate .` (must pass).
-4. Bump versions coherently if you touch user-visible counts or behavior (see [`docs/PUBLISHING.md`](docs/PUBLISHING.md)).
-
-## License
-
-MIT License. See [`LICENSE`](LICENSE) for details.
-
-## Related projects
-
-- **[Rankenstein](https://rankenstein.pro)**: GUI-based content publishing workflow; research to publish in one platform.
-- **[FLOW framework](https://github.com/AgriciDaniel/flow)**: Evidence-led Find, Optimize, Win prompts (CC BY 4.0). Integrated as a sub-skill via `/blog flow`.
-- **[Claude Ads](https://github.com/AgriciDaniel/claude-ads)** and **[Claude SEO](https://github.com/AgriciDaniel/claude-seo)**: sibling skills sharing the same brand kit (banner + diagrams generated with the brand-orange palette).
-- **[AI Marketing Hub](https://www.skool.com/ai-marketing-hub)**: Free community, 2,800+ members. Pro tier at [`ai-marketing-hub-pro`](https://www.skool.com/ai-marketing-hub-pro) hosts this skill's private mirror.
+**Docs:** [Installation](docs/INSTALLATION.md) · [Commands](docs/COMMANDS.md) · [Architecture](docs/ARCHITECTURE.md) · [Templates](docs/TEMPLATES.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [MCP integration](docs/MCP-INTEGRATION.md) · [Publishing](docs/PUBLISHING.md) · [Security](.github/SECURITY.md) · [Citation](CITATION.cff)
 
 ## Star history
 
-<a href="https://star-history.com/#AgriciDaniel/claude-blog&Date">
+<a href="https://www.star-history.com/#AgriciDaniel/claude-blog&Date">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=AgriciDaniel/claude-blog&type=Date&theme=dark" />
     <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=AgriciDaniel/claude-blog&type=Date" />
-    <img alt="Star history of AgriciDaniel/claude-blog on GitHub" src="https://api.star-history.com/svg?repos=AgriciDaniel/claude-blog&type=Date" />
+    <img alt="Claude Blog GitHub stars over time" src="https://api.star-history.com/svg?repos=AgriciDaniel/claude-blog&type=Date" width="720" />
   </picture>
 </a>
 
-If claude-blog saves you time, a star on the [public repo](https://github.com/AgriciDaniel/claude-blog) is the easiest way to say thanks (and helps other content folks find it).
+## License and contributing
+
+MIT License, see [LICENSE](LICENSE). Contributions are welcome: read [CONTRIBUTING.md](.github/CONTRIBUTING.md) first and mention the checks you ran in your pull request. The animated scenes star the three bots from my GitHub profile; brand marks belong to their owners.
 
 ## Author
 
-Built by [Daniel Agrici](https://agricidaniel.com/about), AI Workflow Architect, with Claude Code.
+Built by **[Agrici Daniel](https://agricidaniel.com/about)**, AI Workflow Architect, with help from the [AI Marketing Hub](https://www.skool.com/ai-marketing-hub) community.
 
-- [Blog](https://agricidaniel.com/blog): Deep dives on AI marketing automation.
-- [YouTube](https://www.youtube.com/@AgriciDaniel): Tutorials and demos.
-- [All open-source tools](https://github.com/AgriciDaniel): Other Claude Code skills.
-- [AI Marketing Hub](https://www.skool.com/ai-marketing-hub): Free community for AI-powered marketing.
+<img src="assets/readme/credits.svg" width="1200" height="420" alt="Credits for claude-blog, the Claude Code skill that writes reviewed blog posts. Two bots crumple drafts that scored under 90 and throw them on a bonfire while the third toasts a marshmallow, as an opening crawl rolls: Episode V, The First Draft, built by Agrici Daniel with the AI Marketing Hub community, MIT license. Continue? Star the repo." />
+
+<p align="center">
+  <a href="https://www.youtube.com/@AgriciDaniel"><img src="assets/readme/btn-youtube.svg" width="137" height="44" alt="Claude Code tutorials and demos on YouTube" /></a>
+  <a href="https://www.skool.com/ai-marketing-hub"><img src="assets/readme/btn-hub.svg" width="210" height="44" alt="AI Marketing Hub, the free community on Skool" /></a>
+  <a href="https://www.skool.com/ai-marketing-hub-pro"><img src="assets/readme/btn-pro.svg" width="155" height="44" alt="AI Marketing Hub Pro community" /></a>
+</p>

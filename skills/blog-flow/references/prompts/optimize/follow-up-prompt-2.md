@@ -13,59 +13,48 @@ tags:
 
 ## Use This When
 
-Use this prompt when you need a structured optimize deliverable and want the model to separate observations, assumptions, recommended actions, and claims that need verification.
+Investigate unresolved high-impact gaps after the first follow-up.
 
-## AI Compatibility
+## Task Inputs
 
-Works with long-context reasoning models. For smaller models, provide narrower inputs and ask for one output section at a time.
+- unresolved findings.
+- test results and logs.
+- failed criteria.
+- implementation notes.
 
-## Inputs
+## Decisions
 
-- Business or website name.
-- Target page, profile, query set, or campaign.
-- Audience and geography where relevant.
-- Existing evidence: analytics, search results, calls, reviews, profile facts, or source notes.
-- Constraints, exclusions, and required sources.
+- Attribute failure to evidence, implementation, measurement, or hypothesis.
+- Choose retry, alternative, accept, or stop.
 
 ## Prompt
 
 ```text
-Act as a senior SEO strategist using the FLOW model.
+Act as a senior blog strategist using the FLOW model.
 
-Task: create a optimize deliverable for: [BUSINESS OR ASSET].
+Use only supplied evidence. Label assumptions and unverified claims. Complete these checks:
+1. Trace evidence chain.
+2. Compare expected and observed.
+3. Design discriminating checks.
+4. Set stop conditions.
 
-Use only the supplied inputs and clearly label any assumption. Do not invent statistics. Do not reuse private examples. Build the answer around:
-1. Searcher or buyer intent.
-2. Evidence available now.
-3. Gaps that block trust, extraction, or conversion.
-4. Recommended changes in priority order.
-5. Measurement events and review cadence.
-6. Claims that require source verification before publication.
-
-Return a concise working document the team can execute.
+Return only the required output. Do not invent statistics, support, or private examples.
 ```
 
-## Output
+## Required Output
 
-- Executive summary.
-- Priority table.
-- Recommended copy, structure, or audit findings.
-- Evidence needed.
-- Measurement plan.
-- Verification checklist.
-
-## Example
-
-Input: a local service page with weak proof and inconsistent profile details.
-
-Expected output: a prioritized rewrite brief, facts to reconcile, internal links to add, and the conversion event to measure.
+- Root-cause hypotheses.
+- Checks.
+- Retry or alternative decision.
+- Stop conditions.
+- Residual risk.
 
 ## See Also
 
 - [Prompt Library](../README.md)
-- [FLOW Framework](../../01-framework/flow-framework.md)
-- [Bibliography](../../10-references/bibliography.md)
+- [FLOW Framework](../../flow-framework.md)
+- [Bibliography](../../bibliography.md)
 
 ## Source Note
 
-Derived from the Local SEO Knowledge Base structure and rewritten for public use with the repository evidence standard.
+Adapted from the FLOW repository structure and rewritten for blog use with the repository evidence standard.

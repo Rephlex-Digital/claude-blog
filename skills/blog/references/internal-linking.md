@@ -23,8 +23,11 @@ content relates, and what the site's topical structure looks like.
 John Mueller (Google): Internal linking is "supercritical for SEO": it helps
 Google understand site structure and page importance.
 
-seoClarity case study: 23% organic traffic increase from internal link
-optimization alone, with no new content published.
+seoClarity's internal-linking case-study roundup lists one retail-site result of
++23% traffic to top sales pages after internal link changes
+(https://seoclarity.net/blog/internal-linking-case-study, search result seen
+2026-10-11; baseline, window, and controls not verified). Vendor-reported, one
+client: do not present it as a general expectation.
 
 ---
 
@@ -70,8 +73,8 @@ critical but overuse of exact-match anchors triggers spam signals.
   at the destination
 - **Natural**: Must read naturally in the sentence: if removing the link
   leaves awkward phrasing, rewrite
-- **Varied**: Never use the same anchor text for the same destination across
-  multiple pages
+- **Varied**: Vary anchors naturally and avoid manipulative repetition; exact
+  repeats are acceptable when they are the clearest wording
 - **Relevant**: Anchor text must relate to the destination page's topic
 - **Reasonable length**: 2-6 words is ideal, never an entire sentence
 
@@ -303,8 +306,9 @@ Run this audit quarterly or when publishing new content.
 
 ## Link Velocity Guidelines
 
-When adding internal links to existing content, do not bulk-update every page
-at once. This can trigger algorithmic review.
+When adding internal links to existing content, avoid bulk-updating every page
+at once unless you have QA coverage. Pace changes so crawl logs, broken links,
+and editorial relevance can be reviewed.
 
 | Action | Recommended Pace |
 |--------|-----------------|

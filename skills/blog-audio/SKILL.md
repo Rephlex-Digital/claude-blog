@@ -1,27 +1,58 @@
 ---
 name: blog-audio
 description: >
-  Generate audio narration of blog posts using Google Gemini TTS.
-  Supports summary narration, full article read-aloud, and two-speaker
-  podcast/dialogue mode with 30 voice options. Outputs MP3 with HTML5
-  audio embed code. Works standalone via /blog audio or internally from
-  blog-write. Falls back gracefully when API key is not configured.
-  Use when user says "blog audio", "narrate blog", "audio version",
-  "text to speech", "tts", "podcast mode", "read aloud", "audio narration",
-  "voice", "narration", "generate audio".
-user-invokable: true
+  Paid Gemini TTS audio for a finished blog post: summary, full read-aloud,
+  or two-speaker dialogue, with an MP3 and an HTML5 embed. Asks for explicit
+  consent before the first paid call. Runs only on an explicit request:
+  /blog audio, "generate audio for this blog post", "narrate this blog post",
+  "audio version of this post", or "podcast version of this post". Not for
+  general speech or dictation questions.
+user-invocable: true
 argument-hint: "[generate|voices|setup] [file-or-text] [--mode summary|full|dialogue] [--voice name]"
 license: MIT
 metadata:
   author: AgriciDaniel
-  version: "1.9.1"
+  version: "2.3.2"
 ---
 
 # Blog Audio: Gemini TTS Narration for Blog Posts
 
+Bundled paths below use host Markdown substitution of `${CLAUDE_SKILL_DIR}`;
+it is not an exported shell variable. Resolve them before execution, quote
+paths, and refuse nonabsolute overrides. Pass `blog_reference_root` resolved
+from `${CLAUDE_SKILL_DIR}/../blog/references`, `blog_template_root` from
+`${CLAUDE_SKILL_DIR}/../blog/templates`, and needed sibling roots to agents.
+Read the main reference `orchestration-details.md` before loading project
+context; pass only its helper-fenced output to downstream agents.
+
 Generate professional audio narration of blog content using Google's Gemini TTS.
 Three modes: summary (200-300 word spoken overview), full article read-aloud,
-or two-speaker podcast dialogue. 30 voices, 80+ languages, HTML5 embed output.
+or two-speaker podcast dialogue. 30 prebuilt voices, over 130 languages on
+Gemini 3.8 Flash TTS (over 100 on Flash-Lite), HTML5 embed output. Dated model,
+pricing and language facts live in `${CLAUDE_SKILL_DIR}/references/models.md`.
+
+## Cost and consent gate (mandatory, read first)
+
+This skill spends the user's Google AI credit and writes audio files.
+
+- **What it spends:** one paid Gemini TTS call per text chunk. Long text is
+  split into chunks, so a full read-aloud costs several calls. The script's
+  `--max-chunks` flag caps the chunks per run (default 12); never raise it
+  without telling the user the new worst-case cost.
+- **Cost basis:** audio output tokens at 25 tokens per second of audio, priced
+  per model (rates and their checked date are in `references/models.md`;
+  re-read https://ai.google.dev/gemini-api/docs/pricing before quoting a
+  number). Run `--dry-run --json` first for the script's estimate.
+- **What it writes:** the audio file under `audio/` (or `--output`) and, in
+  setup only, the managed `.venv`.
+- **Consent:** before the FIRST paid call in a session, state the mode, model,
+  chunk count, and estimated cost, then wait for an explicit yes. The yes
+  covers only that run. Writing a blog post does not consent to audio.
+- **No uncapped spend:** never retry or loop on paid calls beyond the cap;
+  one retry on a transient error, then report.
+- **Skips:** if the user declines, the key is missing, or setup is absent,
+  skip and return ONE line for the orchestrator's "Fallbacks and skips"
+  summary, such as "Audio: no API key set, skipped".
 
 ## Quick Reference
 
@@ -33,50 +64,92 @@ or two-speaker podcast dialogue. 30 voices, 80+ languages, HTML5 embed output.
 
 ## Prerequisites
 
-- Python 3.11+ (venv managed automatically by `run.py`)
-- `GOOGLE_AI_API_KEY` environment variable (same key used by blog-image)
-- FFmpeg (for WAV-to-MP3 conversion; falls back to WAV if missing)
+- Python 3.11+; the explicit setup action owns the managed venv
+- `GOOGLE_AI_API_KEY` or `GEMINI_API_KEY` environment variable (`GOOGLE_AI_API_KEY` is the one blog-image uses; the audio script accepts either)
+- FFmpeg (for WAV-to-MP3 conversion; falls back to WAV if missing). Never install it implicitly; tell the user and let them install it
 
-## Always Use run.py Wrapper
+## Persistent runtime directory
+
+`CLAUDE_BLOG_RUNTIME_DIR` optionally selects one trusted absolute persistent
+root. This integration uses `<root>/blog-audio/.venv`; NotebookLM also
+uses `<root>/blog-notebooklm/data` for its library, authentication and browser
+state. Without this override, the existing skill-local defaults stay in use.
+Google's shared credential config/token paths stay unchanged. No state is
+copied or migrated automatically, and ordinary runs never perform setup.
+
+Preserve an existing validated operator override. For a plugin without one,
+explicitly pass the host-substituted `${CLAUDE_PLUGIN_DATA}/claude-blog-runtime`
+path on both setup and every later runner call. This is Markdown substitution,
+not an exported shell variable. Execute only once it is an absolute resolved
+path. Single quotes keep an unresolved placeholder literal so validation
+rejects it instead of expanding it to a different shell path:
 
 ```bash
-# CORRECT:
-python3 scripts/run.py generate_audio.py --text "..." --voice Charon --json
-
-# WRONG:
-python3 scripts/generate_audio.py --text "..."  # Fails without venv
+CLAUDE_BLOG_RUNTIME_DIR='${CLAUDE_PLUGIN_DATA}/claude-blog-runtime' python3 "${CLAUDE_SKILL_DIR}/scripts/setup_environment.py" --check --json
+CLAUDE_BLOG_RUNTIME_DIR='${CLAUDE_PLUGIN_DATA}/claude-blog-runtime' python3 "${CLAUDE_SKILL_DIR}/scripts/run.py" generate_audio.py --help
 ```
+
+Only explicit setup without `--check` installs dependencies. Standalone users
+keep the default unless they explicitly choose an absolute runtime root.
+Relative, unresolved, or linked managed subdirectories fail closed. Changing
+the root selects separate state; it never authorizes a migration or cleanup of
+the old root. Plugin persistent data follows the host's uninstall retention
+rules; preserve it explicitly when uninstalling if it is still needed.
+
+## Use the Installed run.py Wrapper
+
+```bash
+BLOG_SKILLS_DIR="${CLAUDE_BLOG_SKILLS_DIR:-${CLAUDE_SKILL_DIR}/..}"
+case "$BLOG_SKILLS_DIR" in /*) ;; *) echo "ERROR: skills dir must be absolute" >&2; exit 1 ;; esac
+AUDIO_RUN="$BLOG_SKILLS_DIR/blog-audio/scripts/run.py"
+python3 "$AUDIO_RUN" generate_audio.py --text-file blog_audio_prepared.txt --voice Charon --model flash38 --json
+```
+
+Put prepared narration in a file and pass `--text-file`. If you must use
+`--text`, follow the shell argument rule in `${CLAUDE_SKILL_DIR}/../blog/SKILL.md`
+(single quotes, embedded `'` written as `'\''`).
+
+Ordinary generate and voices commands perform a nonmutating capability check.
+If the managed environment is absent, return a setup-required result. Only
+`/blog audio setup` may create `.venv` or install dependencies. Never resolve
+the wrapper from the current project's `scripts/` directory.
 
 ## API Key Check (Gate Pattern)
 
-Before generating audio, check for the API key:
+Before generating audio, check for the API key (the script reads
+`GOOGLE_AI_API_KEY` first, then `GEMINI_API_KEY`):
 
 ```bash
-echo $GOOGLE_AI_API_KEY
+if [ -n "${GOOGLE_AI_API_KEY:-}" ] || [ -n "${GEMINI_API_KEY:-}" ]; then echo "API key is set"; else echo "API key is not set"; fi
 ```
 
-- If set: proceed with generation
-- If not set: guide the user:
-  "Audio generation requires a Google AI API key. Get one free at https://aistudio.google.com/apikey
-   Then set it: `export GOOGLE_AI_API_KEY=your-key`
-   This is the same key used by `/blog image`: if image generation works, audio works too."
-- **When called internally** (from blog-write): return silently if key is missing.
-  Never block the writing workflow.
+- If either is set: continue to the consent gate, then generate
+- If neither is set: guide the user:
+  "Audio generation requires a Google AI API key. Get one at https://aistudio.google.com/apikey
+   Then export it in the shell: `export GOOGLE_AI_API_KEY=your-key` (or `GEMINI_API_KEY`).
+   This can be the same key used by `/blog image`."
+- **When offered by the orchestrator** after a write: return a one-line skip note (what, why) if
+  the key is missing, for the final summary. Never block the writing workflow.
 
 ## Setup
 
 For `/blog audio setup`:
 
-1. Check if `GOOGLE_AI_API_KEY` is set in environment
-2. If blog-image is configured (check `.mcp.json`), the key is already available
+1. Check that `GOOGLE_AI_API_KEY` or `GEMINI_API_KEY` is set in the environment
+2. If blog-image uses project `.mcp.json`, confirm the referenced env var is exported
 3. If not, guide user to https://aistudio.google.com/apikey
-4. Verify with a dry run: `python3 scripts/run.py generate_audio.py --text "Test" --dry-run --json`
+4. With the user's yes, create or refresh the managed environment. This is the
+   only step that installs dependencies:
+   `python3 "$BLOG_SKILLS_DIR/blog-audio/scripts/setup_environment.py"`
+   (add `--check --json` to inspect without installing)
+5. Verify with a dry run (no API call):
+   `python3 "$AUDIO_RUN" generate_audio.py --text 'Test' --dry-run --json`
 
 ## Voice Selection
 
 For `/blog audio voices`:
 
-Load `references/voices.md` and present the voice catalog to the user.
+Load `${CLAUDE_SKILL_DIR}/references/voices.md` and present the voice catalog to the user.
 
 Ask the user which voice they prefer, or recommend based on content type:
 - **Article narration**: Charon (Informative) or Sadaltager (Knowledgeable)
@@ -109,7 +182,7 @@ Ask the user (or auto-select if they specified `--mode`):
 
 ### Step 3: Prepare Text
 
-**CRITICAL:** Claude prepares the text. The script does TTS only.
+Claude prepares the text; the script does TTS only.
 
 **Summary mode:**
 Write a 200-300 word spoken summary of the article. Rules:
@@ -134,7 +207,7 @@ Strip the markdown content to clean spoken text:
 Write a 2-person conversation script about the article:
 - Speaker1 = Host (curious, asks good questions)
 - Speaker2 = Expert (knowledgeable, gives clear answers)
-- Format each line as: `[Speaker1] What's the key takeaway here?`
+- Format each line as: `Speaker1: What's the key takeaway here?`
 - Cover the article's main points conversationally
 - 15-25 exchanges (produces ~3-8 minutes)
 - Natural, not stilted ("That's a great point" over "Indeed, as the research indicates")
@@ -147,30 +220,42 @@ If the user chose a voice, use it. Otherwise, recommend based on mode:
 
 ### Step 5: Generate Audio
 
-Write the prepared text to a temp file, then call:
+Write the prepared text to a file under the working directory, then call:
 
 ```bash
 # Single voice (summary or full mode)
-python3 scripts/run.py generate_audio.py \
-  --text-file /tmp/blog_audio_prepared.txt \
+python3 "$AUDIO_RUN" generate_audio.py \
+  --text-file blog_audio_prepared.txt \
   --voice Charon \
-  --model flash \
-  --output /path/to/audio/post-slug.mp3 \
+  --model flash38 \
+  --output audio/post-slug.mp3 \
   --json
 
 # Two voices (dialogue mode)
-python3 scripts/run.py generate_audio.py \
-  --text-file /tmp/blog_audio_dialogue.txt \
+python3 "$AUDIO_RUN" generate_audio.py \
+  --text-file blog_audio_dialogue.txt \
   --voice Puck \
   --voice2 Kore \
-  --model pro \
-  --output /path/to/audio/post-slug-dialogue.mp3 \
+  --model flash38 \
+  --output audio/post-slug-dialogue.mp3 \
   --json
 ```
 
-**Model selection:**
-- `flash` (default): Fast, cheap. Good for summaries and standard narration.
-- `pro`: Higher quality. Use for dialogue mode or premium content.
+**Model selection (use the explicit 3.8 IDs):**
+- `flash38`: `gemini-3.8-flash-tts`, the stable general-purpose model and the
+  one used in the examples above. Over 130 languages.
+- `flash-lite38`: `gemini-3.8-flash-lite-tts`, the cheaper stable model. Over
+  100 languages; a few (for example Finnish and Thai) are Flash-only.
+- Legacy aliases (`flash`, `flash31`, `pro`, `legacy-flash25`, `legacy-pro25`)
+  shut down 2026-11-17 at the earliest (details in `references/models.md`), so
+  do not use them for new work. Confirm the resolved model ID in the
+  `--dry-run --json` output before spending.
+
+The 3.8 aliases have offline SDK schema and WAV parsing checks; authenticated
+availability and voice quality still require provider testing. For 3.8, pass a
+verbatim transcript, not embedded narration directions. Dialogue must use
+explicit `Speaker1:` and `Speaker2:` lines; the helper does not infer
+speakers. Cost estimates are not a billing quote.
 
 ### Step 6: Deliver
 
@@ -207,43 +292,27 @@ Present the result to the user:
 Insert the audio player after the introduction (below the first H2) or at the
 very top of the article with a label: "Listen to this article" or "Audio version".
 
-## Internal API (for blog-write)
+## Use from blog-write
 
-When invoked internally from blog-write:
-
-**Input:**
-- `text`: Prepared text (already cleaned by Claude)
-- `voice`: Voice name (default: Charon)
-- `voice2`: Second voice for dialogue (optional)
-- `model`: flash or pro
-- `output_path`: Where to save the file
-
-**Output:**
-```markdown
-### Audio Narration
-- **Path:** /path/to/audio/post-slug.mp3
-- **Duration:** 3:42
-- **Voice:** Charon
-- **Embed:** `<audio controls preload="metadata"><source src="audio/post-slug.mp3" type="audio/mpeg"></audio>`
-```
-
-**Graceful fallback:** If `GOOGLE_AI_API_KEY` is not set, return immediately
-with no error. The writing workflow continues without audio. Never block
-blog-write because audio generation is unavailable.
+`blog-write` does not call this skill. The orchestrator may offer audio after
+delivery, and never runs it without the consent gate above. If the key is
+missing or the user declines, return one skip line for "Fallbacks and skips"
+and carry on without audio.
 
 ## Error Handling
 
 | Error | Resolution |
 |-------|-----------|
-| GOOGLE_AI_API_KEY not set | Get key at https://aistudio.google.com/apikey |
-| FFmpeg not found | Install: `sudo apt install ffmpeg`. Falls back to WAV output. |
+| API key not set (`GOOGLE_AI_API_KEY` or `GEMINI_API_KEY`) | Get key at https://aistudio.google.com/apikey |
+| FFmpeg not found | Falls back to WAV output. Tell the user; do not install it for them. |
 | Rate limited | Wait and retry. Check limits at https://aistudio.google.com/rate-limit |
-| Text too long (>32k tokens) | Split into sections, generate separately |
+| Text too long (>8,192 input tokens) | Split into sections around 7,800 tokens; the script chunks and stitches prepared text, up to `--max-chunks` (default 12) per run. Over the cap, stop and ask the user before raising it |
 | Unknown voice name | Run `/blog audio voices` to see valid options |
-| API error | Check key validity, model availability (preview models) |
-| API key missing (internal call) | Return silently: writing workflow continues |
+| API error | Check key validity and model availability |
+| API key missing (internal call) | Return a one-line skip note: writing workflow continues and reports it |
 
 ## Reference Documentation
 
 Load on-demand: do NOT load all at startup:
-- `references/voices.md`: Full 30-voice catalog, recommendations by content type, dialogue pairings
+- `${CLAUDE_SKILL_DIR}/references/voices.md`: Full 30-voice catalog, recommendations by content type, dialogue pairings
+- `${CLAUDE_SKILL_DIR}/references/models.md`: Model IDs, per-model pricing, language counts and legacy shutdown dates, each with a checked date

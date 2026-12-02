@@ -1,7 +1,10 @@
 # Gemini TTS Voice Catalog
 
-30 prebuilt voices for Google Gemini TTS. All voices support 80+ languages
-with automatic language detection.
+30 prebuilt voices for Google Gemini TTS. Google lists language support per
+model: over 130 languages for Gemini 3.8 Flash TTS and over 100 for 3.8
+Flash-Lite TTS (a few, such as Finnish and Thai, are Flash-only). See the
+"Supported languages" section at
+https://ai.google.dev/gemini-api/docs/speech-generation (checked 2026-10-12).
 
 ## Full Voice Table
 
@@ -65,21 +68,29 @@ Recommended voice combinations for two-speaker podcast/dialogue format:
 | Technical | Laomedeia (Upbeat) | Iapetus (Clear) | Curious host + precise technical expert |
 | News | Schedar (Even) | Rasalgethi (Informative) | Neutral anchor + informed analyst |
 
-## Model Comparison
+## Model Support
 
-| Model | ID | Best For | Cost (output) |
-|-------|----|---------|----|
-| **Flash** | `gemini-2.5-flash-preview-tts` | Summaries, standard narration, cost-sensitive | $10/1M tokens |
-| **Pro** | `gemini-2.5-pro-preview-tts` | Dialogue mode, premium podcasts, audiobooks | $20/1M tokens |
+Google's Gemini TTS supported-model list changes. As of 2026-10-12, use the
+current Gemini 3.8 TTS models for new work and preserve older local aliases only
+for compatibility:
 
-**Default:** Flash for summary/full modes, Pro for dialogue mode.
+| Model | ID | Single speaker | Multispeaker | Note |
+|-------|----|----------------|--------------|------|
+| Gemini 3.8 Flash TTS | `gemini-3.8-flash-tts` | Yes | Yes | Current general-purpose TTS model |
+| Gemini 3.8 Flash Lite TTS | `gemini-3.8-flash-lite-tts` | Yes | Yes | Current lower-cost TTS model |
+| Gemini 3.1 Flash TTS Preview | `gemini-3.1-flash-tts-preview` | Yes | Yes | Legacy alias; shuts down 2026-11-17 (earliest), migrate to 3.8 |
+| Gemini 2.5 Flash Preview TTS | `gemini-2.5-flash-preview-tts` | Yes | Yes | Local `legacy-flash25` alias; shuts down 2026-11-17 (earliest) |
+| Gemini 2.5 Pro Preview TTS | `gemini-2.5-pro-preview-tts` | Yes | Yes | Local `pro` and `legacy-pro25` aliases; shuts down 2026-11-17 (earliest) |
 
-Flash is 2x cheaper and faster. Pro has higher fidelity and better handling of
-multi-speaker turn-taking. Use Pro when audio quality is the priority.
+**Runtime note:** `flash`, `flash31`, `pro`, and the `legacy-*` aliases map to the legacy IDs above (Google's deprecations page, 2026-10-12, lists their earliest shutdown as 2026-11-17). Pass `--model flash38` or `--model flash-lite38` explicitly.
+`flash38` and `flash-lite38` use the Interactions API and validate unary WAV
+output before normalizing it for the existing audio pipeline. Dialogue requires
+explicit `Speaker1:` and `Speaker2:` labels. Offline SDK and parsing checks do
+not establish authenticated model availability or generated voice quality.
 
 ## Language Notes
 
-- All 30 voices support 80+ languages via automatic detection
+- Language coverage depends on the model (3.8 Flash: over 130, 3.8 Flash-Lite: over 100, per Google's speech-generation page, 2026-10-12); the 30 prebuilt voices carry across languages
 - Pass text in any supported language: no language parameter needed
 - Voice characteristics (Bright, Firm, etc.) carry across languages
 - For best results with non-English text, test voice-language combinations
@@ -87,12 +98,24 @@ multi-speaker turn-taking. Use Pro when audio quality is the priority.
 
 ## Style Control
 
-Gemini TTS does not support SSML. Control style via natural language in the text:
+Gemini TTS does not support SSML. Control style via natural language in the text
+and, on 3.1 TTS, supported audio tags:
 
-Instead of markup, write the text in the desired style:
+Natural language controls:
 - For emphasis: use naturally emphatic phrasing
 - For pauses: use punctuation (periods, ellipses, commas)
 - For pace: shorter sentences = faster pace, longer = slower
 - For tone: word choice drives delivery (urgent words = urgent delivery)
 
-The TTS model interprets natural language prosody cues automatically.
+Audio tag examples for 3.1 TTS:
+- `[whispers]` for quiet delivery
+- `[laughs]` for a light laugh
+- `[sighs]` for a sigh
+
+Keep tags sparse and test the output, because unsupported tags may be spoken
+literally by older models.
+
+For 3.8, the transcript is verbatim. Sustained delivery instructions belong in
+structured `speech_metadata.style` rather than the transcript. This helper
+currently exposes voice and speaker configuration, not a style flag; keep
+stage directions out of 3.8 input.

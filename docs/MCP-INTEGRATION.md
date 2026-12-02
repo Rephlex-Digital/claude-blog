@@ -63,10 +63,10 @@ tracked file).
 
 ```bash
 # Recommended: writes ~/.claude/settings.json (user-private, mode 0600)
-python3 skills/blog-image/scripts/setup_image_mcp.py --key YOUR_KEY
+python3 skills/blog-image/scripts/setup_image_mcp.py --key-file /path/to/key.txt   # or omit for an interactive prompt
 
 # Project-local (env-expansion only, NEVER stores literal key)
-python3 skills/blog-image/scripts/setup_image_mcp.py --key YOUR_KEY --project
+python3 skills/blog-image/scripts/setup_image_mcp.py --key-file /path/to/key.txt --project
 # Then export the key in your shell so the env-expansion resolves:
 export GOOGLE_AI_API_KEY="your-key-from-aistudio.google.com"
 ```
@@ -87,7 +87,7 @@ python3 skills/blog-image/scripts/validate_image_setup.py
 ### Requirements
 
 - Node.js 18+ (for `npx`)
-- Google AI API key (free tier: ~10 RPM / ~500 images per day)
+- Google AI API key with access to the selected model. Quotas vary by model, project and tier; check [active limits in AI Studio](https://ai.google.dev/gemini-api/docs/rate-limits) before a run (reviewed 2026-10-07).
 
 ---
 
@@ -96,7 +96,7 @@ python3 skills/blog-image/scripts/validate_image_setup.py
 **DataForSEO is the recommended MCP integration for `claude-blog`.** It provides
 a single unified API covering SERP data, keyword research, backlink analysis,
 on-page auditing, domain analytics, content analysis, and AI optimization,
-replacing the need for separate Ahrefs, Semrush, GSC, and PageSpeed integrations.
+consolidating several third-party research workflows. Search Console owner data, GA4 analytics, and PageSpeed measurements remain distinct inputs with their own access and semantics.
 
 ### What It Enables
 
@@ -164,18 +164,27 @@ AI Visibility Report (DataForSEO AI Optimization)
 
 **One-command install (recommended):**
 
+Load credentials from a local secret file first so they are not written inline:
+
+```bash
+set -a
+. ~/.config/dataforseo.env
+set +a
+```
+
 ```bash
 claude mcp add dataforseo \
-  --env DATAFORSEO_USERNAME=your_username \
-  --env DATAFORSEO_PASSWORD=your_password \
+  --env DATAFORSEO_USERNAME="${DATAFORSEO_USERNAME}" \
+  --env DATAFORSEO_PASSWORD="${DATAFORSEO_PASSWORD}" \
   -- npx -y dataforseo-mcp-server
 ```
 
 **Or remote server (no local install needed):**
 
 ```bash
+DATAFORSEO_BASIC_AUTH="$(printf '%s:%s' "$DATAFORSEO_USERNAME" "$DATAFORSEO_PASSWORD" | base64)"
 claude mcp add --transport http dataforseo https://mcp.dataforseo.com/http \
-  --header "Authorization: Basic $(echo -n 'username:password' | base64)"
+  --header "Authorization: Basic ${DATAFORSEO_BASIC_AUTH}"
 ```
 
 **Or add to `~/.claude/settings.json` manually:**
@@ -187,8 +196,8 @@ claude mcp add --transport http dataforseo https://mcp.dataforseo.com/http \
       "command": "npx",
       "args": ["-y", "dataforseo-mcp-server"],
       "env": {
-        "DATAFORSEO_USERNAME": "your-username",
-        "DATAFORSEO_PASSWORD": "your-password",
+        "DATAFORSEO_USERNAME": "${DATAFORSEO_USERNAME}",
+        "DATAFORSEO_PASSWORD": "${DATAFORSEO_PASSWORD}",
         "ENABLED_MODULES": "SERP,KEYWORDS_DATA,ONPAGE,DATAFORSEO_LABS,BACKLINKS,DOMAIN_ANALYTICS,BUSINESS_DATA,CONTENT_ANALYSIS,AI_OPTIMIZATION"
       }
     }
@@ -200,9 +209,11 @@ claude mcp add --transport http dataforseo https://mcp.dataforseo.com/http \
 
 1. **Store credentials in environment variables** (not in settings.json):
    ```bash
-   # Add to ~/.bashrc or ~/.zshrc
-   export DATAFORSEO_USERNAME="your-username"
-   export DATAFORSEO_PASSWORD="your-password"
+   # Store DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD in this 0600 file.
+   chmod 600 ~/.config/dataforseo.env
+   set -a
+   . ~/.config/dataforseo.env
+   set +a
    ```
 
 2. **Use field filtering** to reduce token usage (~75%):
@@ -611,4 +622,4 @@ Validate both content quality and technical readiness for AI crawlers:
 | Contentful / Sanity CMS | Future | Low |
 
 Community contributions for MCP server implementations are welcome.
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for guidelines.
+See [CONTRIBUTING.md](../.github/CONTRIBUTING.md) for guidelines.

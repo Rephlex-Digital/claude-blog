@@ -27,15 +27,69 @@ script exits with an import error.
 
 **Cause**: Python dependencies are not installed.
 
-**Fix**:
+**Fix**: use a virtual environment, so no system Python is modified and no
+`sudo` is needed:
 ```bash
-pip install -r requirements.txt
+python3 -m venv ~/.claude-blog-venv
+~/.claude-blog-venv/bin/python -m pip install -r requirements.txt
 ```
+Then run the helper scripts with `~/.claude-blog-venv/bin/python` (or activate
+the environment first). Outside a virtual environment, `python3 -m pip install
+--user -r requirements.txt` works on Python builds that are not externally
+managed.
 
-Or install the core dependencies individually:
-```bash
-pip install textstat beautifulsoup4 lxml jsonschema
-```
+### Installer warns "pip install failed" or "externally managed"
+
+**Symptom**: `install.sh` finishes, but prints `WARNING: pip install failed`,
+possibly mentioning `externally-managed-environment` (PEP 668).
+
+**Cause**: Debian, Fedora, Homebrew and similar Pythons refuse package installs
+outside a virtual environment. The skills are already installed; only the
+optional Python extras are missing.
+
+**Fix**: create the virtual environment shown above. Do not use `sudo` or
+`--break-system-packages`. Set `CLAUDE_BLOG_SKIP_PIP=1` to silence the step.
+
+### Installer says "python3 3.x found; python3 3.11+ is required"
+
+**Cause**: macOS ships `/usr/bin/python3` at 3.9 or older, and some Linux
+releases ship 3.10 or older.
+
+**Fix**: install a current Python (`brew install python@3.12`, the python.org
+installer, `uv python install 3.12`, or your distribution's `python3.12`
+package), open a new terminal, confirm `python3 --version` reports 3.11 or
+newer, then run the installer again.
+
+### Installer says "managed installation file was modified"
+
+**Cause**: a file the installer owns was edited after installation. Both
+`install.sh` and `uninstall.sh` refuse to overwrite or delete it and change
+nothing.
+
+**Fix**: copy any edit you want to keep somewhere outside `~/.claude`, then run
+`bash install.sh --force-adopt` (or `bash uninstall.sh --force-adopt`). Each
+modified file is first copied to `~/.claude/claude-blog-backups/<timestamp>/`.
+Re-apply your edits from there. Details and limits:
+[INSTALLATION.md](INSTALLATION.md#if-the-installer-reports-managed-installation-file-was-modified).
+
+### Plugin validate reports "claude-blog" as reserved
+
+**Symptom**: `claude plugin validate .` fails with `Plugin name "claude-blog" is
+reserved: it passes as one of Anthropic's own`.
+
+**Cause**: newer Claude Code validators reserve third-party plugin names that
+start with `claude-`. Verified results for this repository: Claude Code 2.1.218
+passes; 2.1.292 and 2.1.296 fail on this one error only (plus a harmless
+warning that a root `CLAUDE.md` is not loaded as plugin context). The v2.2.0
+release fails the same way. In maintainer testing the plugin still installs and
+loads, so treat it as a validation error, not an observed install failure.
+
+**What to do**: nothing for normal use. CI runs the validator through
+`.github/scripts/validate_plugin_tolerate_reserved_name.py`, which tolerates
+exactly this finding (and the root `CLAUDE.md` notice) and fails on anything else. The project's own tests and
+`scripts/validate_public_release.py` do not depend on the newer validator. If a
+future Claude Code release enforces the reservation when installing, report it
+in an issue; the standalone installer is unaffected.
 
 ### Missing textstat or beautifulsoup4
 
@@ -84,8 +138,15 @@ system."
 **Fix**:
 ```powershell
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-irm https://raw.githubusercontent.com/AgriciDaniel/claude-blog/main/install.ps1 | iex
+Invoke-WebRequest `
+  -Uri https://raw.githubusercontent.com/AgriciDaniel/claude-blog/main/install.ps1 `
+  -OutFile install.ps1
+Get-FileHash ./install.ps1 -Algorithm SHA256
+pwsh -File ./install.ps1
 ```
+
+Inspect the downloaded file and compare its digest with the release
+documentation before running it.
 
 ---
 
@@ -99,14 +160,14 @@ irm https://raw.githubusercontent.com/AgriciDaniel/claude-blog/main/install.ps1 
 
 | Issue | Impact | Fix |
 |-------|--------|-----|
-| No answer-first formatting | -20 pts max | Add a 40-60 word stat paragraph at the start of every H2 section |
-| Fabricated statistics | -8 pts + Critical flag | Replace every unsourced number with a real stat from a tier 1-3 source |
-| Missing images | -4 to -7 pts | Add 3-5 images from Pixabay/Unsplash with descriptive alt text |
-| Missing charts | -5 to -8 pts | Generate 2-4 SVG charts via built-in `blog-chart` (diverse types) |
-| No FAQ section | -4 pts | Add 3-5 FAQ items with 40-60 word answers containing statistics |
-| Long paragraphs (>150 words) | -8 pts | Split into 40-80 word paragraphs |
-| Missing `lastUpdated` | -4 pts | Add `lastUpdated: "YYYY-MM-DD"` to frontmatter |
-| Excessive self-promotion | -3 pts | Remove brand mentions except 1 in author bio context |
+| Important claims lack clarity or support | Readiness and content points vary | State the point early and add verified evidence where needed; no fixed length |
+| Fabricated statistics | Critical integrity issue | Remove or replace with verified support |
+| Missing images | Context-dependent | Add an image only when it improves understanding |
+| Missing charts | Context-dependent | Add a chart only when data relationships need one |
+| No FAQ section | No score penalty | Add Q&A only when genuine reader questions warrant it |
+| Difficult paragraph pacing | Advisory only | Split or combine passages when comprehension improves |
+| Missing `lastUpdated` | No automatic penalty | Add it only after a substantive update and keep it truthful |
+| Excessive self-promotion | Editorial issue | Remove promotion that distracts from the reader task |
 
 **Quick fix workflow**:
 ```
@@ -115,25 +176,27 @@ irm https://raw.githubusercontent.com/AgriciDaniel/claude-blog/main/install.ps1 
 3. /blog analyze <file>           # Verify improvement
 ```
 
-### Answer-first formatting not detected
+### Important section point not detected
 
-**Symptom**: Score report says "Missing answer-first formatting" even though
-sections have statistics.
+**Symptom**: Score report says an important section lacks a clear, supported
+point even though the section contains data.
 
-**Cause**: The statistic must be in the FIRST paragraph under the H2 heading,
-not in the second or third paragraph.
+**Cause**: A material claim needs source support close enough for readers to
+identify what the source substantiates. Put evidence where it best supports
+comprehension; it may appear in the first or a later paragraph.
 
-**Correct pattern**:
+**Supported placement example**:
 ```markdown
 ## How Does AI Search Impact Blog Traffic?
 
-AI Overviews caused a 61% decline in organic CTR across 3,119 queries
-([Seer Interactive](https://seerinteractive.com), 2025). This shift means
-blog publishers must optimize for both traditional rankings and AI citation
-to maintain visibility.
+AI Overviews initially caused a 61% decline in organic CTR across 3,119 queries
+in a 2025 Seer Interactive study
+([Seer Interactive](https://seerinteractive.com), 2025). Later 2026 reporting
+showed partial CTR rebound in some query sets, so treat this as historical
+context rather than a universal current rate.
 ```
 
-**Incorrect pattern** (stat buried):
+**Unsupported attribution example**:
 ```markdown
 ## How Does AI Search Impact Blog Traffic?
 
@@ -142,6 +205,9 @@ about the future of organic traffic.
 
 According to Seer Interactive, CTR declined 61%.
 ```
+
+The problem in the second example is not paragraph position. The material
+measurement lacks a usable citation and enough study context to verify it.
 
 ### Statistics flagged as "fabricated"
 
@@ -152,7 +218,7 @@ characters of a number. Missing or malformed citations trigger this flag.
 
 **Correct attribution format**:
 ```markdown
-61% decline in organic CTR ([Seer Interactive](https://seerinteractive.com), 2025)
+initial 61% decline in organic CTR ([Seer Interactive](https://seerinteractive.com), 2025)
 ```
 
 **Formats that may not be detected**:
@@ -219,14 +285,16 @@ blog-writer, etc.), and instead tries to do everything inline.
    ls ~/.claude/agents/blog-*.md
    ```
    Expected: `blog-researcher.md`, `blog-writer.md`, `blog-seo.md`,
-   `blog-reviewer.md`
+   `blog-reviewer.md`, `blog-translator.md`
 
-2. **Missing `Task` in allowed-tools**: The sub-skill's YAML frontmatter must
-   include `Task` in its `allowed-tools` list. Check the sub-skill file:
-   ```bash
-   head -20 ~/.claude/skills/blog-write/SKILL.md
-   ```
-   The `allowed-tools` section should include `Task`.
+2. **Skill metadata or tool restrictions**: validate frontmatter with
+   `python3 scripts/validate_skills.py --root .` in the source checkout.
+   The correct visibility field is `user-invocable`; `allowed-tools` is
+   supported by Claude Code and grants permission preapprovals. It does not
+   spawn agents or restrict the available tool pool. This project keeps skill
+   preapprovals empty by policy. Agent `tools` fields define their tool
+   allowlists; ensure the orchestrator can delegate and passes resolved
+   reference paths to the child.
 
 3. **Claude Code version**: Agent spawning via `Task` requires a recent
    version of Claude Code. Update to the latest version.
@@ -295,6 +363,48 @@ Common issues:
 - `dateModified` not matching `lastUpdated` in frontmatter
 - Image URL not accessible (returns 404)
 - Author `@type` should be `Person`, not `Organization`
+
+---
+
+## Delivery Gate Issues
+
+The gates are specified once, in
+[`skills/blog/references/blog-delivery-contract.md`](../skills/blog/references/blog-delivery-contract.md).
+These are the messages people hit most.
+
+### Gate 4: "review verifier state missing"
+
+**Cause**: the review nonce was never issued for this draft. **Fix**: after
+rendering, run `blog_preflight.py --init-review-nonce --draft <D>`, spawn
+`blog-reviewer` with that nonce, and save its report verbatim to `<D>/review.md`
+(the reviewer has no Write tool, so the orchestrator saves it).
+
+### Gate 4: "draft changed after the review nonce was issued: <file>"
+
+**Cause**: `S.md`, `S.html`, `S.pdf` or the hero changed after the nonce was
+issued, so the stored review no longer describes the files. This is intended
+behavior, not a flaky test. **Fix**: re-render, re-issue the nonce and re-review.
+Older state files written before digests existed skip this check with a warning.
+
+### Gate 2: placeholders, filenames, hero, PDF, source hash
+
+Gate 2 reports leftover `[IMAGE`, `[CHART` or `[INTERNAL-LINK` markers, artifact
+or image filenames that are not lowercase slugs, a hero that does not decode or
+is smaller than 1200x630, a PDF that is not a real PDF, and an HTML
+`blog-source-sha256` that does not match the `.md`, or an `.html` body edited by hand after render
+(`blog-body-sha256`). The fix for the last two is
+always to re-run `blog_render.py` (which also refuses `.html` input). It also
+reports static HTML problems (lang, title, meta description, one H1, heading
+order, og tags, noindex, missing `alt`, `<script>`, inline handlers, iframes),
+each naming the element and the fix.
+
+### Gate 5: external link failures
+
+The renderer's own footer link is checked for its scheme only, so a fully local
+article can pass offline. External links need network access: when several fail
+at once the message says the cause may be a network or DNS problem on your
+machine. Run `curl -I <url>` from the same machine to tell the difference, then
+re-run the gates on a working connection.
 
 ---
 
@@ -384,5 +494,8 @@ If your issue is not listed here:
    ```bash
    ./uninstall.sh && ./install.sh
    ```
+   If this stops with "managed installation file was modified", follow the
+   `--force-adopt` recovery above. Run these from a checkout of a release that
+   contains the ownership-aware installer, not the `v2.2.0` tag.
 
 4. **Open an issue**: https://github.com/AgriciDaniel/claude-blog/issues

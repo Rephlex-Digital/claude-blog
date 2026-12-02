@@ -13,59 +13,48 @@ tags:
 
 ## Use This When
 
-Use this prompt when you need a structured find deliverable and want the model to separate observations, assumptions, recommended actions, and claims that need verification.
+Rank competing content work against explicit evidence and capacity.
 
-## AI Compatibility
+## Task Inputs
 
-Works with long-context reasoning models. For smaller models, provide narrower inputs and ask for one output section at a time.
+- candidate topics or URLs.
+- business and reader value.
+- performance and demand evidence.
+- effort and dependencies.
 
-## Inputs
+## Decisions
 
-- Business or website name.
-- Target page, profile, query set, or campaign.
-- Audience and geography where relevant.
-- Existing evidence: analytics, search results, calls, reviews, profile facts, or source notes.
-- Constraints, exclusions, and required sources.
+- Place each item in now, next, later, maintain, or reject.
+- Show ties and missing evidence.
 
 ## Prompt
 
 ```text
-Act as a senior SEO strategist using the FLOW model.
+Act as a senior blog strategist using the FLOW model.
 
-Task: create a find deliverable for: [BUSINESS OR ASSET].
+Use only supplied evidence. Label assumptions and unverified claims. Complete these checks:
+1. Normalize outcomes.
+2. Score value, evidence, urgency, and effort separately.
+3. Test weak assumptions.
+4. Select an executable tranche.
 
-Use only the supplied inputs and clearly label any assumption. Do not invent statistics. Do not reuse private examples. Build the answer around:
-1. Searcher or buyer intent.
-2. Evidence available now.
-3. Gaps that block trust, extraction, or conversion.
-4. Recommended changes in priority order.
-5. Measurement events and review cadence.
-6. Claims that require source verification before publication.
-
-Return a concise working document the team can execute.
+Return only the required output. Do not invent statistics, support, or private examples.
 ```
 
-## Output
+## Required Output
 
-- Executive summary.
-- Priority table.
-- Recommended copy, structure, or audit findings.
-- Evidence needed.
-- Measurement plan.
-- Verification checklist.
-
-## Example
-
-Input: a local service page with weak proof and inconsistent profile details.
-
-Expected output: a prioritized rewrite brief, facts to reconcile, internal links to add, and the conversion event to measure.
+- Ranked backlog with scores.
+- Decision for every item.
+- Dependencies.
+- First tranche.
+- Review triggers.
 
 ## See Also
 
 - [Prompt Library](../README.md)
-- [FLOW Framework](../../01-framework/flow-framework.md)
-- [Bibliography](../../10-references/bibliography.md)
+- [FLOW Framework](../../flow-framework.md)
+- [Bibliography](../../bibliography.md)
 
 ## Source Note
 
-Derived from the Local SEO Knowledge Base structure and rewritten for public use with the repository evidence standard.
+Adapted from the FLOW repository structure and rewritten for blog use with the repository evidence standard.

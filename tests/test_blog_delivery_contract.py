@@ -18,6 +18,8 @@ Stdlib + pytest only.
 from __future__ import annotations
 
 import json
+import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -153,8 +155,10 @@ def test_orchestrator_references_contract() -> None:
     text = ORCHESTRATOR.read_text(encoding="utf-8")
     assert "blog-delivery-contract.md" in text, \
         "skills/blog/SKILL.md must reference the delivery contract"
-    assert re.search(r"\b6\.5\b|Step 6\.5", text), \
-        "skills/blog/SKILL.md must declare Step 6.5 (Delivery Contract Enforcement)"
+    assert "canonical delivery sequence" in text.lower(), \
+        "skills/blog/SKILL.md must carry the canonical delivery sequence"
+    assert "--init-review-nonce" in text, \
+        "skills/blog/SKILL.md must issue the review nonce before the reviewer runs"
 
 
 def test_reviewer_emits_blocking_line() -> None:
@@ -175,13 +179,24 @@ def test_pyproject_declares_presentation_group() -> None:
 
 
 def test_installers_ship_all_new_scripts() -> None:
-    """The 3 new v1.9.0 scripts must be uninstall-aware (install.sh uses a
-    glob, but uninstall.sh enumerates explicitly)."""
-    uninstall_sh = (ROOT / "uninstall.sh").read_text(encoding="utf-8")
-    uninstall_ps1 = (ROOT / "uninstall.ps1").read_text(encoding="utf-8")
+    """Delivery helpers belong to the shared install and receipt inventory.
+
+    Unix inventory is executed here. Windows checks are source-only and its
+    disposable native smoke remains a separate environment gate.
+    """
+    spec = importlib.util.spec_from_file_location("delivery_installer_ownership", ROOT / "scripts/installer_ownership.py")
+    ownership = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = ownership
+    spec.loader.exec_module(ownership)
+    destinations = {str(relative) for relative in ownership.build_inventory(ROOT)[0]}
     for script in ("blog_preflight.py", "blog_render.py", "generate_hero.py"):
-        assert script in uninstall_sh, f"uninstall.sh missing {script}"
-        assert script in uninstall_ps1, f"uninstall.ps1 missing {script}"
+        assert f"scripts/{script}" in destinations, f"installer inventory missing {script}"
+    assert 'scripts/installer_ownership.py"' in (ROOT / "uninstall.sh").read_text(encoding="utf-8")
+    windows = (ROOT / "scripts/windows_installer_ownership.ps1").read_text(encoding="utf-8")
+    assert "-Filter '*.py'" in windows
+    assert 'Add-CBPlanFile $plan $scriptFile.FullName "scripts/$($scriptFile.Name)"' in windows
+    assert "Read-CBReceipt $manifest $profile" in windows
+    assert "Invoke-ClaudeBlogUninstall" in (ROOT / "uninstall.ps1").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -239,6 +254,26 @@ def test_xss_via_jsonld_is_escaped(tmp_path: Path) -> None:
     assert parsed.get("headline") == 'x</script><script>alert(1)</script>', (
         "JSON-LD headline should round-trip the original string after HTML-safe escape"
     )
+
+
+def test_markdown_body_html_is_sanitized(tmp_path: Path) -> None:
+    rc, _stdout, stderr, htmls = _render(
+        tmp_path,
+        '<script>alert(1)</script>\n'
+        '<p onclick="alert(2)">Safe text</p>\n'
+        '<img src="https://example.com/x.jpg" alt="bad" onerror="alert(4)">\n'
+        '[bad](javascript:alert(3))\n'
+        '![bad](data:text/html,evil)\n',
+    )
+    assert rc == 0, f"render failed: {stderr}"
+    rendered = htmls[0].read_text(encoding="utf-8")
+    assert "<script>alert" not in rendered.lower()
+    assert "alert(1)" not in rendered.lower()
+    assert "onclick" not in rendered.lower()
+    assert "javascript:" not in rendered.lower()
+    assert "data:text/html" not in rendered.lower()
+    assert "onerror" not in rendered.lower()
+    assert "alert(4)" not in rendered.lower()
 
 
 def test_empty_md_is_rejected(tmp_path: Path) -> None:
@@ -316,6 +351,7 @@ def test_preflight_gate_5_flags_non_http_scheme_as_violation(tmp_path: Path) -> 
     (tmp_path / "post.md").write_text(_VALID_FRONTMATTER + "body\n", encoding="utf-8")
     (tmp_path / "post.html").write_text(
         '<!DOCTYPE html><html><head>'
+        '<link rel="canonical" href="https://example.com/post">'
         '<meta property="og:image" content="hero.png">'
         '<script type="application/ld+json">'
         '{"@type":"BlogPosting","headline":"x","image":"x","datePublished":"x",'
@@ -326,6 +362,7 @@ def test_preflight_gate_5_flags_non_http_scheme_as_violation(tmp_path: Path) -> 
         'word</article></body></html>',
         encoding="utf-8",
     )
+    (tmp_path / "post.pdf").write_bytes(b"%PDF-1.4\n")
     (tmp_path / "hero.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     (tmp_path / "review.md").write_text("BLOCKING: false (test)", encoding="utf-8")
     result = subprocess.run(
@@ -336,6 +373,71 @@ def test_preflight_gate_5_flags_non_http_scheme_as_violation(tmp_path: Path) -> 
     assert "non-http(s) URL scheme" in result.stdout
     assert "file:///etc/passwd" in result.stdout
     assert "javascript:" in result.stdout
+
+
+def test_preflight_gate_2_rejects_symlink_artifact(tmp_path: Path) -> None:
+    real = tmp_path / "real.md"
+    real.write_text(_VALID_FRONTMATTER + "body\n", encoding="utf-8")
+    link = tmp_path / "post.md"
+    try:
+        link.symlink_to(real)
+    except OSError:
+        pytest.skip("symlinks not supported on this filesystem")
+    (tmp_path / "post.html").write_text("<html></html>", encoding="utf-8")
+    (tmp_path / "post.pdf").write_bytes(b"%PDF-1.4\n")
+    (tmp_path / "hero.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    result = subprocess.run(
+        [sys.executable, str(PREFLIGHT_PATH), "--draft", str(tmp_path),
+         "--gate", "2", "--no-strict"],
+        capture_output=True, text=True, check=False,
+    )
+    assert "FAIL" in result.stdout and "Gate 2" in result.stdout
+    assert "symlink artifact" in result.stdout
+
+
+def test_preflight_gate_1_rejects_symlink_capabilities_output(tmp_path: Path) -> None:
+    target = tmp_path / "capabilities-target.json"
+    target.write_text("keep\n", encoding="utf-8")
+    link = tmp_path / "capabilities.json"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("symlinks not supported on this filesystem")
+
+    result = subprocess.run(
+        [sys.executable, str(PREFLIGHT_PATH), "--draft", str(tmp_path),
+         "--gate", "1", "--no-strict"],
+        capture_output=True, text=True, check=False,
+        # A stock key gives Gate 1 a hero path, so it never probes Openverse.
+        env={**os.environ, "PEXELS_API_KEY": "your-test-key"},
+    )
+    assert "FAIL" in result.stdout and "Gate 1" in result.stdout
+    assert "capabilities.json write refused" in result.stdout
+    assert target.read_text(encoding="utf-8") == "keep\n"
+
+
+def test_preflight_rejects_symlink_report_output(tmp_path: Path) -> None:
+    (tmp_path / "post.md").write_text(_VALID_FRONTMATTER + "body\n", encoding="utf-8")
+    (tmp_path / "post.html").write_text("<html></html>", encoding="utf-8")
+    (tmp_path / "post.pdf").write_bytes(b"%PDF-1.4\n")
+    (tmp_path / "hero.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    target = tmp_path / "report-target.json"
+    target.write_text("keep\n", encoding="utf-8")
+    link = tmp_path / "preflight-report.json"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("symlinks not supported on this filesystem")
+
+    result = subprocess.run(
+        [sys.executable, str(PREFLIGHT_PATH), "--draft", str(tmp_path),
+         "--gate", "2", "--no-strict"],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 1
+    assert "preflight-report.json write refused" in result.stderr
+    assert target.read_text(encoding="utf-8") == "keep\n"
 
 
 # ---------------------------------------------------------------------------
@@ -418,7 +520,7 @@ def test_render_wordcount_matches_gate5_semantics(tmp_path: Path) -> None:
         capture_output=True, text=True, check=False,
     )
     assert result.returncode == 0, f"render failed: {result.stderr}"
-    html_path = out / "wordcount-coherence-fixture.html"
+    html_path = out / "with-code.html"
     assert html_path.exists(), f"render did not produce expected HTML: {list(out.iterdir())}"
     html = html_path.read_text(encoding="utf-8")
     m = re.search(r'"wordCount":\s*(\d+)', html)

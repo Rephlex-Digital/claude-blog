@@ -2,8 +2,9 @@
 """
 CrUX History API for Core Web Vitals trends over time.
 
-Fetches up to 25 weekly data points from the Chrome UX Report History API
-and identifies improving, stable, or degrading trends per metric.
+Fetches 25 weekly data points by default, or up to 40 when requested, from the
+Chrome UX Report History API and identifies improving, stable, or degrading
+trends per metric.
 
 Usage:
     python crux_history.py https://example.com
@@ -18,17 +19,21 @@ from typing import Optional
 from urllib.parse import urlparse
 
 try:
-    import requests
-except ImportError:
-    print("Error: requests library required. Install with: pip install requests")
-    sys.exit(1)
-
-try:
-    from google_auth import get_api_key
+    from google_auth import (
+        api_key_headers, get_api_key, request_with_retries, safe_exception_text, setup_hint,
+    )
 except ImportError:
     import os
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from google_auth import get_api_key
+    from google_auth import (
+        api_key_headers, get_api_key, request_with_retries, safe_exception_text, setup_hint,
+    )
+
+try:
+    import requests
+except ImportError:
+    print(f"Error: requests library required. {setup_hint()}", file=sys.stderr)
+    sys.exit(1)
 
 CRUX_HISTORY_ENDPOINT = "https://chromeuxreport.googleapis.com/v1/records:queryHistoryRecord"
 
@@ -45,6 +50,7 @@ def query_history(
     url_or_origin: str,
     api_key: str,
     form_factor: Optional[str] = None,
+    periods: int = 25,
 ) -> dict:
     """
     Query CrUX History API for weekly CWV trends.
@@ -60,6 +66,7 @@ def query_history(
     result = {
         "target": url_or_origin,
         "form_factor": form_factor or "ALL",
+        "periods_requested": periods,
         "metrics": {},
         "collection_periods": [],
         "trends": {},
@@ -77,10 +84,13 @@ def query_history(
 
     if form_factor:
         body["formFactor"] = form_factor.upper()
+    body["collectionPeriodCount"] = periods
 
     try:
-        resp = requests.post(
-            f"{CRUX_HISTORY_ENDPOINT}?key={api_key}",
+        resp = request_with_retries(
+            "POST",
+            CRUX_HISTORY_ENDPOINT,
+            headers=api_key_headers(api_key),
             json=body,
             timeout=30,
         )
@@ -100,7 +110,7 @@ def query_history(
         resp.raise_for_status()
         data = resp.json()
     except requests.exceptions.RequestException as e:
-        result["error"] = f"CrUX History API request failed: {e}"
+        result["error"] = f"CrUX History API request failed: {safe_exception_text(e, api_key)}"
         return result
 
     record = data.get("record", {})
@@ -265,12 +275,21 @@ def main():
         help="Force origin-level query (strip path/query)",
     )
     parser.add_argument(
+        "--periods",
+        type=int,
+        default=25,
+        help="Weekly collection periods to request, 1-40 (default: 25)",
+    )
+    parser.add_argument(
         "--json", "-j",
         action="store_true",
         help="Output as JSON",
     )
 
     args = parser.parse_args()
+    if not 1 <= args.periods <= 40:
+        print("Error: --periods must be between 1 and 40.", file=sys.stderr)
+        sys.exit(1)
 
     api_key = args.api_key or get_api_key()
     if not api_key:
@@ -282,7 +301,7 @@ def main():
         parsed = urlparse(target)
         target = f"{parsed.scheme}://{parsed.netloc}"
 
-    result = query_history(target, api_key, form_factor=args.form_factor)
+    result = query_history(target, api_key, form_factor=args.form_factor, periods=args.periods)
 
     if args.json:
         print(json.dumps(result, indent=2))

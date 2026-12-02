@@ -18,6 +18,8 @@ Usage:
 import argparse
 import json
 import os
+import random
+import re
 import secrets
 import sys
 import tempfile
@@ -40,12 +42,142 @@ SERVICE_AUTH = {
     "psi": "api_key",
     "crux": "api_key",
     "crux_history": "api_key",
+    "youtube": "api_key",
+    "nlp": "api_key",
     "gsc": "oauth_or_sa",
     "indexing": "oauth_or_sa",
     "ga4": "oauth_or_sa",
+    "keywords": "ads",
 }
 
 OAUTH_REDIRECT_URI = "http://127.0.0.1:8085"
+# Seconds an accepted loopback connection may stay silent before it is dropped.
+OAUTH_CONNECTION_TIMEOUT = 10.0
+
+
+_SECRET_NAMES = (
+    r"api[_-]?key|key|access_token|refresh_token|id_token|client_secret|"
+    r"private_key|token"
+)
+
+# Order matters: header and JSON shapes run before the generic name=value shape.
+_REDACTIONS = (
+    # x-goog-api-key / authorization style headers, plain or inside a repr
+    (re.compile(
+        r"(?i)((?:x-goog-api-key|x-api-key|authorization|proxy-authorization)"
+        r"[\"']?\s*[:=]\s*[\"']?)(?:bearer\s+|basic\s+)?[^\s,;\"'<>}]+"
+    ), r"\1[redacted]"),
+    # JSON or python-repr pairs such as "key": "AIza...", possibly backslash-escaped
+    (re.compile(
+        r"(?i)((?:\\*[\"'])(?:" + _SECRET_NAMES + r")(?:\\*[\"'])\s*:\s*\\*[\"'])[^\"'\\]*"
+    ), r"\1[redacted]"),
+    # URL-encoded name%3Dvalue (for example ...%26key%3DAIza...)
+    (re.compile(
+        r"(?i)((?:(?<![A-Za-z0-9])|(?<=%26)|(?<=%3F))(?:" + _SECRET_NAMES + r")%3D)[^%&\s\"'<>]+"
+    ), r"\1[redacted]"),
+    # name=value anywhere: start of text, after space, ?, &, or &amp;
+    (re.compile(
+        r"(?i)((?<![A-Za-z0-9])(?:" + _SECRET_NAMES + r")\s*=\s*)[^&\s\"'<>]+"
+    ), r"\1[redacted]"),
+    (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+"), "Bearer [redacted]"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}"), "[redacted]"),
+    (re.compile(r"\bya29\.[0-9A-Za-z_-]+"), "[redacted]"),
+)
+
+
+def redact_secrets(text, secrets=()) -> str:
+    """Return text with API keys, tokens and credential parameters removed.
+
+    Covers key=... in any position (start, after space, ?, &, &amp;), URL-encoded
+    (%26key%3D...), JSON "key": "..." pairs, x-goog-api-key and Authorization
+    headers, Bearer and ya29 tokens, access_token=, and bare AIza... keys. Any
+    literal values in `secrets` (and their URL-quoted forms) are removed too, so
+    a fixture or short key cannot slip past the shape patterns.
+    """
+    import urllib.parse
+
+    out = str(text)
+    for secret in secrets or ():
+        if secret and len(str(secret)) >= 4:
+            for form in {str(secret), urllib.parse.quote(str(secret), safe=""), urllib.parse.quote_plus(str(secret))}:
+                out = out.replace(form, "[redacted]")
+    for pattern, replacement in _REDACTIONS:
+        out = pattern.sub(replacement, out)
+    return out
+
+
+def safe_exception_text(error, *secrets) -> str:
+    """Describe an exception without leaking request URLs or credentials."""
+    return redact_secrets(f"{type(error).__name__}: {error}", secrets)
+
+
+def setup_hint() -> str:
+    """Actionable dependency message pointing at this skill's setup script."""
+    import os as _os
+
+    setup = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "setup_environment.py")
+    return (
+        "Optional Python dependencies are missing. Run the skill setup script "
+        f"(it creates the skill virtual environment): python3 \"{setup}\""
+    )
+
+
+def api_key_headers(api_key) -> dict:
+    """Send the key in a header so it never appears in a URL or an exception."""
+    return {"x-goog-api-key": api_key}
+
+
+def describe_google_api_error(error, service: str, permission_hint: str = "", secrets=()) -> str:
+    """Preserve Google error reasons without confusing setup with property access.
+
+    Accept discovery-client exceptions, API-core exceptions, or REST JSON.
+    Diagnostics deliberately omit request URLs and redact credential parameters.
+    """
+    payload = error if isinstance(error, dict) else {}
+    if not payload:
+        content = getattr(error, "content", None)
+        try:
+            if content:
+                payload = json.loads(content)
+        except (TypeError, ValueError, UnicodeDecodeError):
+            pass
+    detail = payload.get("error", payload) if isinstance(payload, dict) else {}
+    detail = detail if isinstance(detail, dict) else {}
+    message = str(detail.get("message") or getattr(error, "message", "") or error)
+    message = redact_secrets(message, secrets)
+    reasons = []
+    nodes = [detail, getattr(error, "errors", ()), getattr(error, "details", ())]
+    while nodes:
+        node = nodes.pop()
+        if isinstance(node, dict):
+            reason = node.get("reason")
+            if isinstance(reason, str) and reason not in reasons:
+                reasons.append(reason)
+            nodes.extend(node.get(key, ()) for key in ("errors", "details"))
+        elif isinstance(node, (list, tuple)):
+            nodes.extend(node)
+        elif isinstance(getattr(node, "reason", None), str):
+            reasons.append(node.reason)
+    if isinstance(getattr(error, "reason", None), str):
+        reasons.append(error.reason)
+    reason_text = ", ".join(sorted(set(reasons)))
+    search = (reason_text + " " + message).casefold()
+    diagnostic = f"{service} API error"
+    if reason_text:
+        diagnostic += f" ({reason_text})"
+    diagnostic += ": " + message[:1000]
+    if any(reason in search for reason in ("accessnotconfigured", "service_disabled", "api_disabled")):
+        return diagnostic + " Enable the API in the calling Google Cloud project, then retry."
+    if "billing_disabled" in search or "billingnotactive" in search:
+        return diagnostic + " Check billing configuration for the calling Google Cloud project."
+    if any(reason in search for reason in ("api_key_service_blocked", "apikeyserviceblocked", "api_key_invalid", "apikeyinvalid")):
+        return diagnostic + " Check the API key and its API/application restrictions."
+    if any(reason in search for reason in ("quotaexceeded", "ratelimitexceeded", "resource_exhausted")):
+        return diagnostic + " Check the service quota and retry policy."
+    status = detail.get("code", getattr(getattr(error, "resp", None), "status", None))
+    if permission_hint and (status == 403 or "permission_denied" in search or "403" in search):
+        return diagnostic + " " + permission_hint
+    return diagnostic
 
 
 def _write_secret_atomic(path: str, content: str) -> None:
@@ -60,7 +192,10 @@ def _write_secret_atomic(path: str, content: str) -> None:
     os.makedirs(parent, mode=0o700, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=parent, prefix=".tmp-")
     try:
-        os.fchmod(fd, 0o600)
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, 0o600)
+        else:  # Windows has no fchmod; mkstemp already creates the file owner-only.
+            os.chmod(tmp, 0o600)
         with os.fdopen(fd, "w") as f:
             f.write(content)
         os.replace(tmp, path)
@@ -94,10 +229,65 @@ SERVICE_NAMES = {
     "psi": "PageSpeed Insights v5",
     "crux": "Chrome UX Report (CrUX) API",
     "crux_history": "CrUX History API",
+    "youtube": "YouTube Data API v3",
+    "nlp": "Cloud Natural Language API",
     "gsc": "Google Search Console API",
     "indexing": "Google Indexing API v3",
-    "ga4": "GA4 Data API v1beta",
+    "ga4": "Google Analytics Data API v1 (beta client)",
+    "keywords": "Google Ads Keyword Planner",
 }
+
+
+def _retry_delay(headers: dict, attempt: int) -> float:
+    retry_after = None
+    if headers:
+        retry_after = headers.get("Retry-After") or headers.get("retry-after")
+    if retry_after:
+        try:
+            return min(float(retry_after), 60.0)
+        except ValueError:
+            pass
+    return min(2 ** attempt, 16) + random.uniform(0, 0.5)
+
+
+def request_with_retries(method: str, url: str, max_attempts: int = 5, **kwargs):
+    """Run a requests call with Google-friendly Retry-After backoff."""
+    try:
+        import requests
+    except ImportError:
+        raise RuntimeError(f"requests library required. {setup_hint()}")
+
+    retry_statuses = {429, 500, 502, 503, 504}
+    last_response = None
+    for attempt in range(max_attempts):
+        response = requests.request(method, url, **kwargs)
+        last_response = response
+        if response.status_code not in retry_statuses:
+            return response
+        if attempt == max_attempts - 1:
+            return response
+        time.sleep(_retry_delay(response.headers, attempt))
+    return last_response
+
+
+def execute_with_retries(request, max_attempts: int = 5, retry_quota: bool = True):
+    """Execute a googleapiclient request with Retry-After backoff.
+
+    Pass retry_quota=False to surface HTTP 429 immediately (batch jobs that
+    must stop on quota exhaustion instead of sleeping per item).
+    """
+    retry_statuses = {429, 500, 502, 503, 504}
+    if not retry_quota:
+        retry_statuses.discard(429)
+    for attempt in range(max_attempts):
+        try:
+            return request.execute()
+        except Exception as exc:
+            status = getattr(getattr(exc, "resp", None), "status", None)
+            headers = getattr(getattr(exc, "resp", None), "headers", {}) or {}
+            if status not in retry_statuses or attempt == max_attempts - 1:
+                raise
+            time.sleep(_retry_delay(headers, attempt))
 
 
 def load_config() -> dict:
@@ -114,8 +304,12 @@ def load_config() -> dict:
     config = {
         "service_account_path": None,
         "api_key": None,
+        "oauth_client_path": None,
         "default_property": None,
         "ga4_property_id": None,
+        "ads_developer_token": None,
+        "ads_customer_id": None,
+        "ads_login_customer_id": None,
     }
 
     # Load from config file
@@ -125,7 +319,7 @@ def load_config() -> dict:
                 file_config = json.load(f)
             config.update({k: v for k, v in file_config.items() if v})
         except (json.JSONDecodeError, IOError) as e:
-            print(f"Warning: Could not read config file: {e}", file=sys.stderr)
+            print(f"Warning: Could not read config file: {safe_exception_text(e)}", file=sys.stderr)
 
     # Per-client account (Rephlex): CLAUDE_SEO_CLIENT=<slug> applies the
     # clients.<slug> entry of the config file (its service_account_path, and
@@ -160,7 +354,32 @@ def load_config() -> dict:
     if not config["default_property"]:
         config["default_property"] = os.environ.get("GSC_PROPERTY")
 
+    if not config["oauth_client_path"]:
+        config["oauth_client_path"] = os.environ.get("GOOGLE_OAUTH_CLIENT_PATH")
+
+    if not config["ads_developer_token"]:
+        config["ads_developer_token"] = os.environ.get("GOOGLE_ADS_DEVELOPER_TOKEN")
+
+    if not config["ads_customer_id"]:
+        config["ads_customer_id"] = os.environ.get("GOOGLE_ADS_CUSTOMER_ID")
+
+    if not config["ads_login_customer_id"]:
+        config["ads_login_customer_id"] = os.environ.get("GOOGLE_ADS_LOGIN_CUSTOMER_ID")
+
     return config
+
+
+def _save_config_value(key: str, value: str) -> None:
+    """Persist one config value without weakening file permissions."""
+    config = {}
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r") as f:
+                config = json.load(f)
+        except (json.JSONDecodeError, IOError):
+            config = {}
+    config[key] = value
+    _write_secret_atomic(CONFIG_PATH, json.dumps(config, indent=2))
 
 
 def get_service_account_credentials(scopes: list):
@@ -176,11 +395,7 @@ def get_service_account_credentials(scopes: list):
     try:
         from google.oauth2 import service_account
     except ImportError:
-        print(
-            "Error: google-auth library required. "
-            "Install with: pip install google-auth",
-            file=sys.stderr,
-        )
+        print(f"Error: google-auth library required. {setup_hint()}", file=sys.stderr)
         return None
 
     config = load_config()
@@ -203,7 +418,7 @@ def get_service_account_credentials(scopes: list):
         )
         return credentials
     except Exception as e:
-        print(f"Error loading service account: {e}", file=sys.stderr)
+        print(f"Error loading service account: {safe_exception_text(e)}", file=sys.stderr)
         return None
 
 
@@ -214,7 +429,7 @@ def _load_oauth_client(creds_path: str) -> Optional[dict]:
             data = json.load(f)
         return data.get("web", data.get("installed", {}))
     except (json.JSONDecodeError, IOError) as e:
-        print(f"Error reading OAuth client file: {e}", file=sys.stderr)
+        print(f"Error reading OAuth client file: {safe_exception_text(e)}", file=sys.stderr)
         return None
 
 
@@ -251,7 +466,7 @@ def _refresh_oauth_token(client: dict, token_data: dict) -> Optional[dict]:
 
     try:
         req = urllib.request.Request(client.get("token_uri", "https://oauth2.googleapis.com/token"), data=params)
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:
             new_data = json.loads(resp.read())
         token_data["access_token"] = new_data["access_token"]
         token_data["expires_at"] = time.time() + new_data.get("expires_in", 3600)
@@ -263,7 +478,7 @@ def _refresh_oauth_token(client: dict, token_data: dict) -> Optional[dict]:
         _save_oauth_token(token_data)
         return token_data
     except Exception as e:
-        print(f"Error refreshing OAuth token: {e}", file=sys.stderr)
+        print(f"Error refreshing OAuth token: {safe_exception_text(e)}", file=sys.stderr)
         return None
 
 
@@ -321,10 +536,81 @@ def get_oauth_credentials(scopes: list):
                     client_secret=client_secret,
                 )
             except ImportError:
-                print("Error: google-auth required. Install with: pip install google-auth", file=sys.stderr)
+                print(f"Error: google-auth required. {setup_hint()}", file=sys.stderr)
 
     # Fall back to service account
     return get_service_account_credentials(scopes)
+
+
+def _open_browser(url: str) -> None:
+    import webbrowser
+
+    try:
+        webbrowser.open(url)
+    except Exception:
+        pass
+
+
+def _listen_for_oauth_code(
+    state_token: str,
+    timeout: float = 300.0,
+    host: str = "127.0.0.1",
+    port: int = 8085,
+    webbrowser_open=None,
+) -> Optional[str]:
+    """Serve the loopback redirect until a request carries a valid code or time runs out.
+
+    Requests with a wrong state or no code (browser favicon fetches, scanners,
+    a forged callback) are answered and ignored; the loop keeps waiting until
+    the deadline. Raises OSError when the port cannot be bound.
+    """
+    import http.server
+    import urllib.parse
+
+    auth_code = [None]
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            params = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            received_state = params.get("state", [""])[0]
+            if not secrets.compare_digest(received_state.encode(), state_token.encode()):
+                self.send_response(403)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(b"State mismatch - possible CSRF. Aborted.")
+                return
+            if "code" in params:
+                auth_code[0] = params["code"][0]
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.end_headers()
+                self.wfile.write(b"<html><body><h1>Authorization complete.</h1>You can close this tab.</body></html>")
+            else:
+                self.send_response(400)
+                self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.HTTPServer((host, port), Handler)
+    try:
+        if webbrowser_open:
+            webbrowser_open()
+        deadline = time.monotonic() + timeout
+        while auth_code[0] is None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            server.timeout = remaining
+            # server.timeout only bounds the wait for a connection. The handler
+            # applies its own timeout to the accepted socket, so a client that
+            # connects and sends nothing (or a browser preconnect) is dropped
+            # instead of blocking handle_request past the deadline.
+            Handler.timeout = min(remaining, OAUTH_CONNECTION_TIMEOUT)
+            server.handle_request()
+    finally:
+        server.server_close()
+    return auth_code[0]
 
 
 def run_oauth_flow(creds_path: str, services: list = None):
@@ -339,10 +625,7 @@ def run_oauth_flow(creds_path: str, services: list = None):
         services: Optional list of scope service keys (see SCOPES). Defaults to
             the read-only set built by `_scopes_for(None)`.
     """
-    import http.server
     import urllib.parse
-    import urllib.request
-    import webbrowser
 
     client = _load_oauth_client(creds_path)
     if not client:
@@ -367,56 +650,31 @@ def run_oauth_flow(creds_path: str, services: list = None):
         f"?{urllib.parse.urlencode(auth_params)}"
     )
 
-    auth_code = [None]
-
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            params = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            received_state = params.get("state", [""])[0]
-            if received_state != state_token:
-                self.send_response(403)
-                self.send_header("Content-Type", "text/plain")
-                self.end_headers()
-                self.wfile.write(b"State mismatch - possible CSRF. Aborted.")
-                return
-            if "code" in params:
-                auth_code[0] = params["code"][0]
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html")
-                self.end_headers()
-                self.wfile.write(b"<html><body><h1>Authorization complete.</h1>You can close this tab.</body></html>")
-            else:
-                self.send_response(400)
-                self.end_headers()
-        def log_message(self, *a):
-            pass
-
-    server = http.server.HTTPServer(("127.0.0.1", 8085), Handler)
-    server.timeout = 300
-
     print(f"\nOpen this URL in your browser:\n\n{auth_url}\n")
     print("Waiting up to 5 minutes for authentication...")
 
     try:
-        webbrowser.open(auth_url)
-    except Exception:
-        pass
+        auth_code = _listen_for_oauth_code(state_token, webbrowser_open=lambda: _open_browser(auth_url))
+    except OSError as exc:
+        print(
+            f"\nError: could not listen on {OAUTH_REDIRECT_URI} ({exc}). "
+            "Another process is probably using port 8085; stop it and retry.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
-    server.handle_request()
-    server.server_close()
-
-    if not auth_code[0]:
+    if not auth_code:
         print("\nAuthentication failed or timed out.", file=sys.stderr)
         print("If the browser showed '127.0.0.1 refused to connect', copy the full URL")
         print("from the browser address bar and run:")
-        print(f"  python scripts/google_auth.py --exchange --creds {creds_path} --code 'THE_CODE'")
+        print(f"  python3 scripts/google_auth.py --exchange --creds {creds_path} --code 'THE_CODE'")
         sys.exit(1)
 
     # Exchange code for tokens
-    _exchange_code(client, auth_code[0])
+    _exchange_code(client, auth_code, creds_path=creds_path)
 
 
-def _exchange_code(client: dict, code: str):
+def _exchange_code(client: dict, code: str, creds_path: str | None = None):
     """Exchange an authorization code for tokens."""
     import urllib.parse
     import urllib.request
@@ -433,7 +691,7 @@ def _exchange_code(client: dict, code: str):
         req = urllib.request.Request(
             client.get("token_uri", "https://oauth2.googleapis.com/token"), data=params
         )
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:
             token_data = json.loads(resp.read())
         token_data["expires_at"] = time.time() + token_data.get("expires_in", 3600)
         token_data["client_id"] = client["client_id"]
@@ -446,12 +704,11 @@ def _exchange_code(client: dict, code: str):
         _save_oauth_token(token_data)
         print("OAuth token saved successfully!")
 
-        # Also save the OAuth client path to config
-        config = load_config()
-        # Don't overwrite existing config, just suggest
+        if creds_path:
+            _save_config_value("oauth_client_path", os.path.abspath(os.path.expanduser(creds_path)))
         print(f"\nToken saved to: {TOKEN_PATH}")
     except Exception as e:
-        print(f"Error exchanging authorization code: {e}", file=sys.stderr)
+        print(f"Error exchanging authorization code: {safe_exception_text(e)}", file=sys.stderr)
         sys.exit(1)
 
 
@@ -481,11 +738,7 @@ def build_service(api_name: str, version: str, scopes: list):
     try:
         from googleapiclient.discovery import build
     except ImportError:
-        print(
-            "Error: google-api-python-client required. "
-            "Install with: pip install google-api-python-client",
-            file=sys.stderr,
-        )
+        print(f"Error: google-api-python-client required. {setup_hint()}", file=sys.stderr)
         return None
 
     credentials = get_oauth_credentials(scopes)
@@ -496,7 +749,7 @@ def build_service(api_name: str, version: str, scopes: list):
         service = build(api_name, version, credentials=credentials)
         return service
     except Exception as e:
-        print(f"Error building {api_name} service: {e}", file=sys.stderr)
+        print(f"Error building {api_name} service: {safe_exception_text(e)}", file=sys.stderr)
         return None
 
 
@@ -551,7 +804,7 @@ def check_credentials(service: str) -> dict:
             if not sa_path:
                 result["error"] = (
                     "No OAuth token or service account found. Either:\n"
-                    "         1. Run: python scripts/google_auth.py --auth --creds /path/to/client_secret.json\n"
+                    "         1. Run: python3 scripts/google_auth.py --auth --creds /path/to/client_secret.json\n"
                     f"         2. Or add 'service_account_path' to {CONFIG_PATH}"
                 )
             else:
@@ -569,7 +822,7 @@ def check_credentials(service: str) -> dict:
                             result["method"] = "service_account"
                             result["client_email"] = sa_data.get("client_email")
                     except (json.JSONDecodeError, IOError) as e:
-                        result["error"] = f"Invalid service account file: {e}"
+                        result["error"] = f"Invalid service account file: {safe_exception_text(e)}"
 
         # GA4 also needs property ID
         if service == "ga4" and result["available"]:
@@ -580,6 +833,22 @@ def check_credentials(service: str) -> dict:
                     "Credentials found but no GA4 property ID configured. "
                     f"Set GA4_PROPERTY_ID or add 'ga4_property_id' to {CONFIG_PATH}"
                 )
+    elif SERVICE_AUTH.get(service) == "ads":
+        missing = []
+        if not config.get("ads_developer_token"):
+            missing.append("ads_developer_token")
+        if not config.get("ads_customer_id"):
+            missing.append("ads_customer_id")
+        token_data = _load_oauth_token()
+        if not token_data or not token_data.get("refresh_token"):
+            missing.append("OAuth refresh token from --auth")
+        if not config.get("oauth_client_path"):
+            missing.append("oauth_client_path")
+        if missing:
+            result["error"] = f"Missing Google Ads config: {', '.join(missing)}"
+        else:
+            result["available"] = True
+            result["method"] = "google_ads_oauth"
     else:
         result["error"] = f"Unknown service: {service}"
 
@@ -602,6 +871,7 @@ def detect_tier() -> dict:
     has_api_key = bool(config.get("api_key"))
     has_authenticated = False
     has_ga4 = False
+    has_ads = False
     auth_method = None
 
     # Check OAuth token
@@ -628,35 +898,60 @@ def detect_tier() -> dict:
     if has_authenticated and config.get("ga4_property_id"):
         has_ga4 = True
 
-    if has_ga4:
+    token_data = _load_oauth_token()
+    has_ads = all([
+        config.get("ads_developer_token"),
+        config.get("ads_customer_id"),
+        config.get("oauth_client_path"),
+        token_data and token_data.get("refresh_token"),
+    ])
+
+    tier0_caps = [
+        "PageSpeed Insights", "CrUX", "CrUX History",
+        "YouTube Data", "Cloud Natural Language",
+    ]
+    auth_caps = [
+        "Search Console", "URL Inspection", "Sitemaps",
+        "Indexing API",
+    ]
+
+    if has_ads:
+        capabilities = []
+        if has_api_key:
+            capabilities.extend(tier0_caps)
+        if has_authenticated:
+            capabilities.extend(auth_caps)
+        if has_ga4:
+            capabilities.append("GA4 Organic Traffic")
+        capabilities.append("Google Ads Keyword Planner")
+        missing = None
+        if not has_ga4:
+            missing = "Add 'ga4_property_id' if GA4 reports are also needed"
+        return {
+            "tier": 3,
+            "description": "Ads (Google Ads OAuth + developer token)",
+            "capabilities": capabilities,
+            "missing": missing,
+        }
+    elif has_ga4:
         return {
             "tier": 2,
             "description": "Full (API key + Service Account + GA4)",
-            "capabilities": [
-                "PageSpeed Insights", "CrUX", "CrUX History",
-                "Search Console", "URL Inspection", "Sitemaps",
-                "Indexing API", "GA4 Organic Traffic",
-            ],
+            "capabilities": tier0_caps + auth_caps + ["GA4 Organic Traffic"],
             "missing": None,
         }
     elif has_authenticated:
         return {
             "tier": 1,
             "description": "Authenticated (API key + OAuth/Service Account)",
-            "capabilities": [
-                "PageSpeed Insights", "CrUX", "CrUX History",
-                "Search Console", "URL Inspection", "Sitemaps",
-                "Indexing API",
-            ],
+            "capabilities": (tier0_caps if has_api_key else []) + auth_caps,
             "missing": "Add 'ga4_property_id' to unlock GA4 organic traffic reports",
         }
     elif has_api_key:
         return {
             "tier": 0,
             "description": "API Key Only",
-            "capabilities": [
-                "PageSpeed Insights", "CrUX", "CrUX History",
-            ],
+            "capabilities": tier0_caps,
             "missing": "Add a service account to unlock Search Console, URL Inspection, and Indexing API",
         }
     else:
@@ -689,10 +984,13 @@ Google SEO API Setup Instructions
    - Chrome UX Report API
    - Web Search Indexing API (for Indexing API)
    - Google Analytics Data API (for GA4)
+   - YouTube Data API v3
+   - Cloud Natural Language API
 
-3. CREATE AN API KEY (for PSI, CrUX - free, no service account needed)
+3. CREATE AN API KEY (for PSI, CrUX, YouTube, NLP)
    - APIs & Services > Credentials > Create Credentials > API key
-   - Restrict to: PageSpeed Insights API, Chrome UX Report API
+   - Restrict to: PageSpeed Insights API, Chrome UX Report API,
+     YouTube Data API v3, Cloud Natural Language API
 
 4. CREATE A SERVICE ACCOUNT (for GSC, Indexing API, GA4)
    - IAM & Admin > Service Accounts > Create Service Account
@@ -710,19 +1008,30 @@ Google SEO API Setup Instructions
 
    {
      "service_account_path": "/path/to/service_account.json",
-     "api_key": "AIzaSy...",
+     "api_key": "YOUR_GOOGLE_API_KEY",
+     "oauth_client_path": "/path/to/oauth_client.json",
      "default_property": "sc-domain:example.com",
-     "ga4_property_id": "properties/123456789"
+     "ga4_property_id": "properties/123456789",
+     "ads_developer_token": "YOUR_DEV_TOKEN",
+     "ads_customer_id": "123-456-7890",
+     "ads_login_customer_id": "123-456-7890"
    }
 
+   chmod 700 ~/.config/claude-seo
+   chmod 600 ~/.config/claude-seo/google-api.json
+
 7. VERIFY
-   python scripts/google_auth.py --check
+   python3 scripts/google_auth.py --check
 
 ENVIRONMENT VARIABLE ALTERNATIVES:
    GOOGLE_API_KEY              - API key
    GOOGLE_APPLICATION_CREDENTIALS - Path to service account JSON
+   GOOGLE_OAUTH_CLIENT_PATH    - Path to OAuth client JSON
    GA4_PROPERTY_ID             - GA4 property ID (e.g., properties/123456789)
    GSC_PROPERTY                - Default Search Console property
+   GOOGLE_ADS_DEVELOPER_TOKEN  - Google Ads developer token
+   GOOGLE_ADS_CUSTOMER_ID      - Google Ads customer ID
+   GOOGLE_ADS_LOGIN_CUSTOMER_ID - Optional manager account login customer ID
 """)
 
 
@@ -735,7 +1044,7 @@ def main():
         nargs="?",
         const="all",
         metavar="SERVICE",
-        help="Check credentials. Optionally specify service: psi, crux, gsc, indexing, ga4",
+        help="Check credentials. Optionally specify service: psi, crux, crux_history, youtube, nlp, gsc, indexing, ga4, keywords",
     )
     parser.add_argument(
         "--setup",
@@ -807,7 +1116,7 @@ def main():
             sys.exit(1)
         client = _load_oauth_client(args.creds)
         if client:
-            _exchange_code(client, args.code)
+            _exchange_code(client, args.code, creds_path=args.creds)
         return
 
     if args.setup:

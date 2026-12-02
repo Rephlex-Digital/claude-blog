@@ -18,20 +18,26 @@ import sys
 from typing import Optional
 from urllib.parse import urlparse
 
-try:
-    import requests
-except ImportError:
-    print("Error: requests library required. Install with: pip install requests")
-    sys.exit(1)
-
 # Import credential helper (same directory)
 try:
-    from google_auth import get_api_key, load_config
+    from google_auth import (
+        api_key_headers, get_api_key, load_config, redact_secrets,
+        request_with_retries, safe_exception_text, setup_hint,
+    )
 except ImportError:
     # Fallback: try relative import from scripts/
     import os
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from google_auth import get_api_key, load_config
+    from google_auth import (
+        api_key_headers, get_api_key, load_config, redact_secrets,
+        request_with_retries, safe_exception_text, setup_hint,
+    )
+
+try:
+    import requests
+except ImportError:
+    print(f"Error: requests library required. {setup_hint()}", file=sys.stderr)
+    sys.exit(1)
 
 PSI_ENDPOINT = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
 CRUX_ENDPOINT = "https://chromeuxreport.googleapis.com/v1/records:queryRecord"
@@ -92,6 +98,7 @@ def run_pagespeed(
         "lighthouse_scores": {},
         "lab_metrics": {},
         "field_metrics": {},
+        "audit_details": {},
         "opportunities": [],
         "diagnostics": [],
         "failed_audits": [],
@@ -114,11 +121,13 @@ def run_pagespeed(
         if isinstance(params["category"], list):
             params["category"].append(cat)
 
-    if api_key:
-        params["key"] = api_key
+    # The key travels in the x-goog-api-key header, never in the URL, so a
+    # connection error or logged URL cannot expose it. Google Cloud documents
+    # the header for API keys: https://docs.cloud.google.com/docs/authentication/api-keys-use
+    headers = api_key_headers(api_key) if api_key else None
 
     try:
-        resp = requests.get(PSI_ENDPOINT, params=params, timeout=120)
+        resp = request_with_retries("GET", PSI_ENDPOINT, params=params, headers=headers, timeout=120)
         resp.raise_for_status()
         data = resp.json()
     except requests.exceptions.Timeout:
@@ -128,12 +137,12 @@ def run_pagespeed(
         if resp.status_code == 429:
             result["error"] = "PSI rate limit exceeded (240 QPM / 25,000 QPD). Wait and retry."
         elif resp.status_code == 400:
-            result["error"] = f"Invalid URL or parameters: {resp.text}"
+            result["error"] = f"Invalid URL or parameters: {redact_secrets(resp.text, [api_key])[:1000]}"
         else:
-            result["error"] = f"PSI API error {resp.status_code}: {e}"
+            result["error"] = f"PSI API error {resp.status_code}: {safe_exception_text(e, api_key)}"
         return result
     except requests.exceptions.RequestException as e:
-        result["error"] = f"Request failed: {e}"
+        result["error"] = f"Request failed: {safe_exception_text(e, api_key)}"
         return result
 
     result["analysis_timestamp"] = data.get("analysisUTCTimestamp")
@@ -331,8 +340,10 @@ def query_crux(
         body["formFactor"] = form_factor.upper()
 
     try:
-        resp = requests.post(
-            f"{CRUX_ENDPOINT}?key={api_key}",
+        resp = request_with_retries(
+            "POST",
+            CRUX_ENDPOINT,
+            headers=api_key_headers(api_key),
             json=body,
             timeout=30,
         )
@@ -352,7 +363,7 @@ def query_crux(
         resp.raise_for_status()
         data = resp.json()
     except requests.exceptions.RequestException as e:
-        result["error"] = f"CrUX API request failed: {e}"
+        result["error"] = f"CrUX API request failed: {safe_exception_text(e, api_key)}"
         return result
 
     record = data.get("record", {})
@@ -419,6 +430,7 @@ def combined_check(
     url: str,
     api_key: Optional[str] = None,
     strategy: str = "both",
+    form_factor: Optional[str] = None,
 ) -> dict:
     """
     Run combined PSI + CrUX check.
@@ -448,13 +460,13 @@ def combined_check(
 
     # CrUX (separate call for accurate field data)
     if api_key:
-        crux_result = query_crux(url, api_key)
+        crux_result = query_crux(url, api_key, form_factor=form_factor)
         result["crux"] = crux_result
         # Also try origin-level if URL-level has no data
         if crux_result.get("error") and "insufficient" in crux_result.get("error", ""):
             parsed = urlparse(url)
             origin = f"{parsed.scheme}://{parsed.netloc}"
-            origin_result = query_crux(origin, api_key)
+            origin_result = query_crux(origin, api_key, form_factor=form_factor)
             if not origin_result.get("error"):
                 result["crux"] = origin_result
                 result["crux"]["note"] = "URL-level data unavailable; showing origin-level data"
@@ -513,7 +525,7 @@ def main():
         for strat in strategies:
             result["psi"][strat] = run_pagespeed(args.url, strategy=strat, api_key=api_key)
     else:
-        result = combined_check(args.url, api_key=api_key, strategy=args.strategy)
+        result = combined_check(args.url, api_key=api_key, strategy=args.strategy, form_factor=args.form_factor)
 
     if args.json:
         print(json.dumps(result, indent=2))

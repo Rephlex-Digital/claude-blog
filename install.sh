@@ -4,16 +4,163 @@ set -euo pipefail
 # claude-blog installer
 # Installs the blog skill ecosystem to ~/.claude/skills/ and ~/.claude/agents/
 #
-# One-command install:
-#   curl -sL https://raw.githubusercontent.com/AgriciDaniel/claude-blog/main/install.sh | bash
+# Verified local install:
+#   bash install.sh [--force-adopt]
+# Download and verify this file with the README checksum instructions first.
+# Set CLAUDE_BLOG_REF to a full commit SHA (preferred) or a release tag: the
+# cloned revision supplies the installer that does the work, so the digest of
+# this wrapper alone does not pin what runs.
+#
+#   --force-adopt           Replace installed files that were edited after
+#                           install. Each one is first copied to
+#                           ~/.claude/claude-blog-backups/<timestamp>/.
+#   CLAUDE_BLOG_SKIP_PIP=1  Skip the optional Python dependency step.
+# Source: https://raw.githubusercontent.com/AgriciDaniel/claude-blog/main/install.sh
 
-# Declared outside main() so the EXIT trap can access it after main() returns
 TEMP_DIR=""
+INSTALL_STATS_FILE=""
+readonly CLAUDE_BLOG_VERSION="2.3.2"
+
+count_files() {
+    local path="$1"
+    [ -d "${path}" ] || {
+        echo 0
+        return
+    }
+    find "${path}" -type d -name '__pycache__' -prune -o -type f ! -name '*.pyc' -print | wc -l | tr -d ' '
+}
+
+print_commands() {
+    local skill_md="$1"
+    if [ ! -f "${skill_md}" ]; then
+        return
+    fi
+    # Table cells escape a literal pipe as \| (for example "[generate\|edit]").
+    # Protect those with a placeholder before splitting on the real columns.
+    awk '
+        /^\| `\/blog / {
+            line = $0
+            gsub(/\\[|]/, "\001", line)
+            split(line, cells, "|")
+            cmd = cells[2]
+            desc = cells[3]
+            gsub(/`/, "", cmd)
+            gsub(/\001/, "|", cmd)
+            gsub(/\001/, "|", desc)
+            gsub(/^[ \t]+|[ \t]+$/, "", cmd)
+            gsub(/^[ \t]+|[ \t]+$/, "", desc)
+            printf "    %-38s %s\n", cmd, desc
+        }
+    ' "${skill_md}"
+}
+
+print_python_help() {
+    cat <<'HELP'
+  How to get Python 3.11 or newer:
+    macOS: the stock /usr/bin/python3 from Apple's command line tools is too old (3.9 or older).
+           Install a current Python, for example:  brew install python@3.12
+           (or use the python.org installer, or: uv python install 3.12),
+           then open a NEW terminal and check that `python3 --version` shows 3.11+.
+    Linux: install it with your package manager, for example
+           sudo apt install python3.12   or   sudo dnf install python3.12
+    If a newer interpreter is already installed under another name (python3.12),
+    put its directory first on PATH so that `python3` resolves to it, then re-run.
+HELP
+}
+
+# The ownership engine prints "refusing symlinked path component <path>" for a
+# symlinked profile directory. Older installed copies of the engine print the
+# cryptic "unsafe parent at skills: Not a directory"; rewrite that into the
+# same clear message so users always see which directory is the problem.
+run_ownership_engine() {
+    local errors status=0
+    errors="$(mktemp -t claude-blog-ownership-err.XXXXXX)"
+    python3 "$@" 2>"${errors}" || status=$?
+    if [ -s "${errors}" ]; then
+        sed -E \
+            -e 's#ERROR: installation path has an unsafe parent at ([^:]+): Not a directory#ERROR: refusing symlinked path component \1 (a directory in the Claude profile is a symlink, not a real directory)#' \
+            -e 's#ERROR: Claude profile path has an unsafe ancestor at ([^:]+): Not a directory#ERROR: refusing symlinked path component \1#' \
+            "${errors}" >&2
+    fi
+    rm -f "${errors}"
+    return "${status}"
+}
+
+install_payload() {
+    local source_dir="$1" claude_dir="$2" manifest="$3" stats="$4" force_adopt="$5"
+    local force_args=()
+    if [ "${force_adopt}" = "1" ]; then
+        force_args=(--force-adopt)
+    fi
+    # Preserve the public standalone payload contracts for audit tests:
+    # ${SKILL_DIR}/blog/data/google-updates.json
+    # scripts/*.py
+    run_ownership_engine "${source_dir}/scripts/installer_ownership.py" install \
+        --source "${source_dir}" \
+        --profile "${claude_dir}" \
+        --manifest "${manifest}" \
+        --stats "${stats}" \
+        --version "${CLAUDE_BLOG_VERSION}" \
+        --legacy-inventory "${source_dir}/data/legacy-install-ownership.json" \
+        ${force_args[@]+"${force_args[@]}"}
+}
+
+# Optional Python dependencies. Uses the same interpreter that was version
+# checked (python3 -m pip, never a stray pip3), never sudo, and never
+# --break-system-packages. Failure is a warning: the install itself is complete.
+install_python_dependencies() {
+    local requirements="$1"
+    [ -f "${requirements}" ] || return 0
+    if [ "${CLAUDE_BLOG_SKIP_PIP:-}" = "1" ]; then
+        echo "→ Skipping Python dependencies (CLAUDE_BLOG_SKIP_PIP=1)."
+        return 0
+    fi
+    if ! python3 -m pip --version &>/dev/null; then
+        echo "→ Skipping Python dependencies: pip is not available for $(command -v python3)."
+        echo "  Install them later in a virtual environment (see below)."
+        print_venv_help
+        return 0
+    fi
+    echo "→ Installing Python dependencies..."
+    local pip_args=(--quiet -r "${requirements}")
+    local in_venv=0
+    if python3 -c 'import sys; raise SystemExit(0 if sys.prefix != sys.base_prefix else 1)' >/dev/null 2>&1; then
+        in_venv=1
+    else
+        pip_args=(--user "${pip_args[@]}")
+    fi
+    local pip_log
+    pip_log="$(mktemp -t claude-blog-pip-XXXXXX.log)"
+    if python3 -m pip install "${pip_args[@]}" 2>"${pip_log}"; then
+        rm -f "${pip_log}"
+        if [ "${in_venv}" = "0" ]; then
+            echo "  Installed into your user site-packages (pip --user), not system-wide."
+        fi
+        return 0
+    fi
+    echo "  WARNING: pip install failed. The skills are installed; only the optional Python extras are missing."
+    echo "  Log: ${pip_log}"
+    echo "  First error: $(head -n1 "${pip_log}" 2>/dev/null || echo '(empty)')"
+    if grep -qi "externally-managed-environment" "${pip_log}" 2>/dev/null; then
+        echo "  This Python is externally managed (PEP 668), so pip refuses to install into it."
+    fi
+    print_venv_help
+}
+
+print_venv_help() {
+    echo "  Install the extras in a virtual environment instead (never with sudo):"
+    echo "    python3 -m venv ~/.claude-blog-venv"
+    echo "    ~/.claude-blog-venv/bin/python -m pip install -r requirements.txt"
+    echo "  Run the helper scripts with ~/.claude-blog-venv/bin/python, or activate it first."
+    echo "  To skip this step on later runs: CLAUDE_BLOG_SKIP_PIP=1 ./install.sh"
+}
 
 main() {
     local SKILL_DIR="${HOME}/.claude/skills"
-    local AGENT_DIR="${HOME}/.claude/agents"
+    local CLAUDE_DIR="${HOME}/.claude"
+    local MANIFEST="${CLAUDE_DIR}/claude-blog-manifest.txt"
     local SCRIPT_DIR
+    local FORCE_ADOPT=0
 
     echo ""
     echo "  ╔══════════════════════════════════════╗"
@@ -21,133 +168,113 @@ main() {
     echo "  ║  Blog Content Engine for Claude Code ║"
     echo "  ╚══════════════════════════════════════╝"
     echo ""
+    echo "  Release: ${CLAUDE_BLOG_VERSION}"
+    echo ""
 
-    # Determine source directory (local clone or piped from curl)
     if [ -f "${BASH_SOURCE[0]:-}" ] && [ -d "$(dirname "${BASH_SOURCE[0]}")/skills/blog" ]; then
         SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     else
-        echo "→ Cloning claude-blog..."
+        local repo="${CLAUDE_BLOG_REPO:-AgriciDaniel/claude-blog}"
+        local ref="${CLAUDE_BLOG_REF:-main}"
+        local url="${CLAUDE_BLOG_URL:-https://github.com/${repo}.git}"
+        # Same rules as install.ps1: refuse values git could read as options or
+        # alternate transports, and refs that are not plain branch/tag/SHA names.
+        if ! printf '%s' "${repo}" | LC_ALL=C grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$'; then
+            echo "ERROR: CLAUDE_BLOG_REPO must look like owner/name (got '${repo}')." >&2
+            return 1
+        fi
+        if ! printf '%s' "${ref}" | LC_ALL=C grep -Eq '^[A-Za-z0-9][A-Za-z0-9._/+@-]*$' \
+            || [[ "${ref}" == *..* || "${ref}" == */ || "${ref}" == *.lock ]]; then
+            echo "ERROR: CLAUDE_BLOG_REF must be a commit SHA, tag or branch name (got '${ref}')." >&2
+            return 1
+        fi
+        if [[ "${url}" == -* || "${url}" == ext::* || "${url}" == fd::* ]] || printf '%s' "${url}" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+            echo "ERROR: CLAUDE_BLOG_URL must be a normal git URL (got an unsafe value)." >&2
+            return 1
+        fi
+        echo "→ Cloning claude-blog from ${repo} (${ref})..."
         TEMP_DIR="$(mktemp -d)"
         trap 'rm -rf "${TEMP_DIR}"' EXIT
-        git clone --depth 1 https://github.com/AgriciDaniel/claude-blog.git "${TEMP_DIR}/claude-blog" 2>/dev/null
+        if ! command -v git &>/dev/null; then
+            echo "ERROR: git is required to download the installer payload. Install git, or clone the repository yourself, check out the release, and run ./install.sh from the checkout." >&2
+            return 1
+        fi
+        if ! git clone --depth 1 --branch "${ref}" -- "${url}" "${TEMP_DIR}/claude-blog" 2>/dev/null; then
+            rm -rf "${TEMP_DIR}/claude-blog"
+            if ! git clone -- "${url}" "${TEMP_DIR}/claude-blog" 2>/dev/null \
+                || ! git -C "${TEMP_DIR}/claude-blog" checkout --detach "${ref}" >/dev/null 2>&1; then
+                echo "ERROR: could not fetch ${url} at ref '${ref}'. Check the network, the repository name and that the ref exists, or clone the repository yourself, check out the ref, and run ./install.sh from the checkout." >&2
+                return 1
+            fi
+        fi
         SCRIPT_DIR="${TEMP_DIR}/claude-blog"
+        echo "  + checked out $(git -C "${SCRIPT_DIR}" rev-parse --short HEAD)"
+        if [ "${ref}" = "main" ]; then
+            echo "  Tip: set CLAUDE_BLOG_REF to a full commit SHA (preferred) or a release tag for a pinned install."
+            echo "  The revision cloned here supplies the installer that runs next; the wrapper's own digest does not cover it."
+        fi
+        local selected_installer="${SCRIPT_DIR}/install.sh"
+        if [ -L "${selected_installer}" ] || [ ! -f "${selected_installer}" ]; then
+            echo "ERROR: selected checkout does not contain a regular install.sh: ${selected_installer}" >&2
+            return 1
+        fi
+        # The selected revision owns its payload layout and installation
+        # behavior. This keeps advertised pinned refs compatible when an older
+        # release predates the current ownership engine.
+        bash "${selected_installer}" "$@"
+        return
     fi
 
-    # Check prerequisites
+    # Options are validated here, by the revision that actually runs, so a
+    # newer wrapper can forward options that an older release does not know.
+    local arg
+    for arg in "$@"; do
+        case "${arg}" in
+            --force-adopt) FORCE_ADOPT=1 ;;
+            -h|--help)
+                sed -n '/^# Verified local install:/,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+                return 0
+                ;;
+            *)
+                echo "ERROR: unknown option: ${arg} (supported: --force-adopt, --help)" >&2
+                return 2
+                ;;
+        esac
+    done
+
     if ! command -v python3 &>/dev/null; then
-        echo "WARNING: python3 not found. The scripts require Python 3.11+."
-        echo "         Install with: sudo apt install python3"
-        echo ""
+        echo "ERROR: python3 3.11+ is required for ownership-safe installation, and python3 was not found on PATH." >&2
+        print_python_help >&2
+        return 1
+    fi
+    if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
+        local python3_version python3_path
+        python3_version="$(python3 -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null || echo unknown)"
+        python3_path="$(command -v python3)"
+        echo "ERROR: python3 ${python3_version} (${python3_path}) found; python3 3.11+ is required for ownership-safe installation." >&2
+        print_python_help >&2
+        return 1
     fi
 
-    # Create directories
-    echo "→ Creating directories..."
-    mkdir -p "${SKILL_DIR}/blog/references"
-    mkdir -p "${SKILL_DIR}/blog/templates"
-    mkdir -p "${SKILL_DIR}/blog/scripts"
-    mkdir -p "${AGENT_DIR}"
-
-    # Copy main skill
-    echo "→ Installing main skill: blog..."
-    cp "${SCRIPT_DIR}/skills/blog/SKILL.md" "${SKILL_DIR}/blog/SKILL.md"
-
-    # Copy references
-    echo "→ Installing reference files..."
-    if ls "${SCRIPT_DIR}/skills/blog/references/"*.md &>/dev/null; then
-        cp "${SCRIPT_DIR}/skills/blog/references/"*.md "${SKILL_DIR}/blog/references/"
+    if [ -L "${CLAUDE_DIR}" ]; then
+        echo "ERROR: refusing symlinked Claude profile: ${CLAUDE_DIR}" >&2
+        return 1
     fi
+    INSTALL_STATS_FILE="$(mktemp -t claude-blog-install-stats.XXXXXX)"
+    trap 'if [ -n "${INSTALL_STATS_FILE}" ]; then rm -f "${INSTALL_STATS_FILE}"; fi; if [ -n "${TEMP_DIR}" ]; then rm -rf "${TEMP_DIR}"; fi' EXIT
+    install_payload "${SCRIPT_DIR}" "${CLAUDE_DIR}" "${MANIFEST}" "${INSTALL_STATS_FILE}" "${FORCE_ADOPT}"
 
-    # Copy templates
-    if ls "${SCRIPT_DIR}/skills/blog/templates/"*.md &>/dev/null; then
-        echo "→ Installing content templates..."
-        cp "${SCRIPT_DIR}/skills/blog/templates/"*.md "${SKILL_DIR}/blog/templates/"
-    fi
+    local sub_skill_count agent_count root_script_count
+    read -r sub_skill_count agent_count root_script_count < <(
+        python3 - "${INSTALL_STATS_FILE}" <<'PY'
+import json
+import sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+print(data["sub_skill_count"], data["agent_count"], data["root_script_count"])
+PY
+    )
 
-    # Copy sub-skills (auto-discovers all skill directories)
-    echo "→ Installing sub-skills..."
-    for skill_dir in "${SCRIPT_DIR}/skills/"*/; do
-        skill_name="$(basename "${skill_dir}")"
-        [ "$skill_name" = "blog" ] && continue
-        # VULN-IAC-003 (v1.9.1): defense-in-depth name validation. The
-        # repo is single-owner and a clean clone cannot produce odd names,
-        # but a tampered repo with a symlink like `skills/../../etc` would
-        # hand us '..' here. Refuse anything outside the expected charset
-        # rather than mkdir + cp into the parent.
-        if ! printf '%s' "$skill_name" | grep -Eq '^[a-z0-9-]+$'; then
-            echo "  ! refusing skill with unexpected name: ${skill_name}" >&2
-            continue
-        fi
-        mkdir -p "${SKILL_DIR}/${skill_name}"
-        if [ -f "${skill_dir}SKILL.md" ]; then
-            cp "${skill_dir}SKILL.md" "${SKILL_DIR}/${skill_name}/SKILL.md"
-            echo "  + ${skill_name}"
-        fi
-        # Copy references/ if present
-        if [ -d "${skill_dir}references" ]; then
-            mkdir -p "${SKILL_DIR}/${skill_name}/references"
-            cp "${skill_dir}references/"* "${SKILL_DIR}/${skill_name}/references/" 2>/dev/null || true
-        fi
-        # Copy scripts/ if present
-        if [ -d "${skill_dir}scripts" ]; then
-            mkdir -p "${SKILL_DIR}/${skill_name}/scripts"
-            cp "${skill_dir}scripts/"* "${SKILL_DIR}/${skill_name}/scripts/" 2>/dev/null || true
-            chmod +x "${SKILL_DIR}/${skill_name}/scripts/"*.py 2>/dev/null || true
-        fi
-    done
-
-    # Create personas directory for blog-persona
-    mkdir -p "${SKILL_DIR}/blog/references/personas"
-
-    # Copy agents
-    echo "→ Installing agents..."
-    for agent_file in "${SCRIPT_DIR}/agents/"*.md; do
-        if [ -f "${agent_file}" ]; then
-            agent_name="$(basename "${agent_file}")"
-            cp "${agent_file}" "${AGENT_DIR}/${agent_name}"
-            echo "  + ${agent_name%.md}"
-        fi
-    done
-
-    # Copy scripts (v1.8.6: ALL root-level scripts, not just analyze_blog.py).
-    # Before v1.8.6 the installer only copied analyze_blog.py, leaving the
-    # v1.8.0+ helpers (cognitive_load, discourse_research, load_untrusted_root,
-    # lint_prose, sync_flow) absent on the user's machine. This broke the
-    # v1.8.3 "code-enforced" untrusted-data contract for every marketplace
-    # / curl-pipe install (closes 7TH-AUDIT-001).
-    echo "→ Installing scripts..."
-    mkdir -p "${SKILL_DIR}/blog/scripts"
-    mkdir -p "${HOME}/.claude/scripts"
-    local script_name
-    for script_path in "${SCRIPT_DIR}/scripts/"*.py; do
-        [ -f "${script_path}" ] || continue
-        script_name="$(basename "${script_path}")"
-        # Copy to ~/.claude/scripts/ (canonical install location) AND to the
-        # blog-skill scripts dir (legacy callers of analyze_blog.py).
-        cp "${script_path}" "${HOME}/.claude/scripts/${script_name}"
-        chmod +x "${HOME}/.claude/scripts/${script_name}"
-        if [ "${script_name}" = "analyze_blog.py" ]; then
-            cp "${script_path}" "${SKILL_DIR}/blog/scripts/${script_name}"
-            chmod +x "${SKILL_DIR}/blog/scripts/${script_name}"
-        fi
-        echo "  + scripts/${script_name}"
-    done
-
-    # Install Python dependencies (closes audit VULN-507/804: capture stderr
-    # to a logfile instead of swallowing it. Operator can diagnose failures.)
-    if [ -f "${SCRIPT_DIR}/requirements.txt" ] && command -v pip3 &>/dev/null; then
-        echo "→ Installing Python dependencies..."
-        local pip_log
-        pip_log="$(mktemp -t claude-blog-pip-XXXXXX.log)"
-        if pip3 install --quiet -r "${SCRIPT_DIR}/requirements.txt" 2>"${pip_log}"; then
-            rm -f "${pip_log}"
-        else
-            echo "  WARNING: pip install failed."
-            echo "  See log: ${pip_log}"
-            echo "  First error: $(head -n1 "${pip_log}" 2>/dev/null || echo '(empty)')"
-            echo "  Manual install: pip3 install -r requirements.txt"
-        fi
-        echo "  Tip: Consider using a virtual environment: python3 -m venv .venv && source .venv/bin/activate"
-    fi
+    install_python_dependencies "${SCRIPT_DIR}/requirements.txt"
 
     echo ""
     echo "  ╔══════════════════════════════════════╗"
@@ -155,33 +282,14 @@ main() {
     echo "  ╚══════════════════════════════════════╝"
     echo ""
     echo "  Installed:"
-    echo "    Main skill:   blog/ (orchestrator + 20 references + 12 templates)"
-    echo "    Sub-skills:   30 (29 user-invokable + 1 internal blog-chart)"
-    echo "    Agents:       5 specialists"
-    echo "    Scripts:      9 root-level (analyze_blog, blog_preflight, blog_render,"
-    echo "                  cognitive_load, discourse_research, generate_hero,"
-    echo "                  load_untrusted_root, lint_prose, sync_flow) + per-skill scripts"
+    echo "    Main skill:   blog/ (orchestrator + $(count_files "${SKILL_DIR}/blog/references") references + $(count_files "${SKILL_DIR}/blog/templates") templates)"
+    echo "    Sub-skills:   ${sub_skill_count} installed"
+    echo "    Agents:       ${agent_count} specialists"
+    echo "    Scripts:      ${root_script_count} root-level + per-skill scripts"
+    echo "    Manifest:     ${MANIFEST}"
     echo ""
     echo "  Commands available:"
-    echo "    /blog write <topic>        Write a new blog post"
-    echo "    /blog rewrite <file>       Optimize an existing blog post"
-    echo "    /blog analyze <file>       Audit blog quality (0-100 score)"
-    echo "    /blog brief <topic>        Generate a content brief"
-    echo "    /blog calendar             Generate an editorial calendar"
-    echo "    /blog strategy <niche>     Blog strategy and topic ideation"
-    echo "    /blog outline <topic>      SERP-informed outline generation"
-    echo "    /blog seo-check <file>     Post-writing SEO validation"
-    echo "    /blog schema <file>        Generate JSON-LD schema markup"
-    echo "    /blog repurpose <file>     Repurpose for other platforms"
-    echo "    /blog geo <file>           AI citation optimization audit"
-    echo "    /blog image <idea>         AI image generation via Gemini"
-    echo "    /blog audit [directory]    Full-site blog health assessment"
-    echo "    /blog cannibalization      Detect keyword overlap across posts"
-    echo "    /blog factcheck            Verify statistics against sources"
-    echo "    /blog persona              Manage writing personas"
-    echo "    /blog taxonomy             Tag/category CMS management"
-    echo "    /blog notebooklm <query>   Query NotebookLM for research"
-    echo "    /blog audio <file>         Generate audio narration via Gemini TTS"
+    print_commands "${SCRIPT_DIR}/skills/blog/SKILL.md"
     echo ""
     echo "  Optional: AI Features (same API key for both)"
     echo "    /blog image setup             Configure Gemini image generation"
