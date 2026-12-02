@@ -70,11 +70,15 @@ presentation = [
     # (PDF generation via patchright or weasyprint), and
     # scripts/generate_hero.py (Gemini API hero generation + stock fetch).
     # VULN-404 (v1.9.1): tighten weasyprint upper bound. weasyprint renders
-    # attacker-influenceable HTML to PDF; pin to a known-good window.
+    # attacker-influenceable HTML to PDF, so pin one major. Rephlex, 2026-12-02:
+    # floor raised from 60.2 to 70.0. The old <65 window was not known-good:
+    # every release below 70.0 carries an SSRF advisory (fixed in 68.0 and
+    # 70.0) and the EPS-to-Ghostscript RCE (fixed in 70.0). Matches
+    # skills/blog-google/scripts/requirements.txt.
     # VULN-405 (v1.9.1): tighten google-genai floor from 0.5.0 (alpha) to
     # 1.0.0 (stable) to avoid pre-1.0 transport / auth churn.
     "patchright>=1.40,<2.0",
-    "weasyprint>=60.2,<65",
+    "weasyprint>=70.0,<71.0",
     "google-genai>=1.0.0,<2.0.0",
     "requests>=2.32.4,<3.0.0",
     "markdown>=3.5,<4.0",
