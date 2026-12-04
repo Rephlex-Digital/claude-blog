@@ -90,7 +90,10 @@ def _h(value) -> str:
 
 
 def _css_string(value) -> str:
-    return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+    """Escape a value for safe interpolation inside a CSS string inside <style>."""
+    cleaned = str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\r", " ").replace("\n", " ")
+    # Escape < and > so </style> cannot break out of HTML5 rawtext <style> elements.
+    return cleaned.replace("<", "\\3c ").replace(">", "\\3e ")
 
 
 # ─── Chart Setup ─────────────────────────────────────────────────────────────
@@ -796,18 +799,44 @@ def generate_report(report_type, data, domain, output_dir, output_format="pdf"):
     out_root = Path(output_dir).resolve()
 
     def _safe_path(name: str) -> Path:
-        candidate = (out_root / name).resolve()
+        raw = out_root / name
+        if raw.is_symlink():
+            raise ValueError(f"Refusing to write through symlink: {raw}")
+        candidate = raw.resolve()
         if out_root != candidate.parent and out_root not in candidate.parents:
             raise ValueError(
                 f"Refusing to write outside output_dir: {candidate}"
             )
         return candidate
 
+    def _local_pdf_asset_allowed(url: str) -> bool:
+        import urllib.parse
+        import urllib.request
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme == "data":
+            media = parsed.path.strip().lower()
+            return media.startswith(("image/png", "image/jpeg", "image/webp", "image/gif"))
+        if parsed.scheme == "file":
+            if parsed.netloc not in ("", "localhost"):
+                return False
+            try:
+                raw_path = Path(urllib.request.url2pathname(parsed.path))
+                if raw_path.is_symlink():
+                    return False
+                resolved = raw_path.resolve()
+                resolved.relative_to(out_root)
+                return True
+            except ValueError:
+                return False
+        return False
+
     html_path = _safe_path(f"{base_name}.html")
 
     def _write_html_once() -> str:
         if str(html_path) not in result["files"]:
-            with open(html_path, "w", encoding="utf-8") as f:
+            if html_path.is_symlink():
+                raise ValueError(f"Refusing to write through symlink: {html_path}")
+            with open(html_path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(html_content)
             result["files"].append(str(html_path))
         return str(html_path)
